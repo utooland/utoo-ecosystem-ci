@@ -22,6 +22,7 @@ const allSuites = [
   'umi',
   'ant-design-pro',
   'ant-design',
+  'ant-design-umd',
   'father',
   'dumi',
   'evjs',
@@ -57,5 +58,5 @@ assert.doesNotMatch(
   /candidate\/utoo\/package-lock\.json/,
   'The utoo source checkout does not contain a root package-lock.json',
 );
-assert.match(workflow, /- name: Enable Corepack\n\s+run: corepack enable/);
+assert.match(workflow, /- name: Enable Corepack\n\s+if: matrix\.suite != 'ant-design-umd'\n\s+run: corepack enable/);
 console.log('Workflow policy checks passed');

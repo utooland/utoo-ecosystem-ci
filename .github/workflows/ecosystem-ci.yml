@@ -77,6 +77,7 @@ on:
           - umi
           - ant-design-pro
           - ant-design
+          - ant-design-umd
           - father
           - dumi
           - evjs
@@ -156,8 +157,8 @@ jobs:
 
           case "$candidate_mode" in npm|source) ;; *) echo "Invalid candidate_mode: $candidate_mode" >&2; exit 2 ;; esac
           case "$suite" in
-            all) matrix='["umi","ant-design-pro","ant-design","father","dumi","evjs","evjs-shared-runtime","evjs-h5"]' ;;
-            umi|ant-design-pro|ant-design|father|dumi|evjs|evjs-shared-runtime|evjs-h5) matrix="[\"${suite}\"]" ;;
+            all) matrix='["umi","ant-design-pro","ant-design","ant-design-umd","father","dumi","evjs","evjs-shared-runtime","evjs-h5"]' ;;
+            umi|ant-design-pro|ant-design|ant-design-umd|father|dumi|evjs|evjs-shared-runtime|evjs-h5) matrix="[\"${suite}\"]" ;;
             *) echo "Invalid suite: $suite" >&2; exit 2 ;;
           esac
           candidate_platforms='["linux"]'
@@ -362,16 +363,17 @@ jobs:
           ref: ${{ needs.config.outputs.harness_ref }}
           persist-credentials: false
 
-      - name: Use Node.js 22
+      - name: Set up Node.js for the consumer
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
-          node-version: 22
+          node-version: ${{ matrix.suite == 'ant-design-umd' && 26 || 22 }}
 
       - name: Enable Corepack
+        if: matrix.suite != 'ant-design-umd'
         run: corepack enable
 
       - name: Setup Utoo for Ant Design installs
-        if: matrix.suite == 'ant-design-pro' || matrix.suite == 'ant-design'
+        if: matrix.suite == 'ant-design-pro' || matrix.suite == 'ant-design' || matrix.suite == 'ant-design-umd'
         uses: utooland/setup-utoo@e63ce40ce5f7e9838c666a57479344e91c3a9795 # v1
         with:
           utoo-version: 1.1.8

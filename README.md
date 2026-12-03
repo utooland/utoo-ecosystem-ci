@@ -15,15 +15,16 @@ Continuously validates published releases and source-built `@utoo/pack` candidat
 | `umi` | `umijs/umi@master` | Runs Umi's native utoopack browser E2E, contenthash HMR, framework routing, CLI fallback and dev shutdown regressions, plus its qiankun slave and utoopack master E2Es |
 | `ant-design-pro` | `ant-design/ant-design-pro@master` | Runs the production Umi Max + utoopack build and starts its utoopack dev server |
 | `ant-design` | `ant-design/ant-design@7793cab` | Runs the production Dumi site build and the exact utoopack dev startup from `utooland/utoo#3332` |
+| `ant-design-umd` | `ant-design/ant-design@master` | Mirrors the upstream [`build` and `test-react-latest-dist` jobs](https://github.com/ant-design/ant-design/blob/master/.github/workflows/test.yml). Builds and checks the UMD files with Father and React 18, then tests `dist` and `dist-min` with the default React dependencies. The Actions job summary reports each Jest shard and any failed shard fails the suite. |
 | `father` | `umijs/father@master` | Builds Father and its utoopack UMD example; checks minified inline CSS output and runtime with source maps disabled |
 | `dumi` | `umijs/dumi@master` | Builds Dumi from source, then builds and starts a minimal site based on Dumi's official template with utoopack |
 | `evjs` | `afx-team/evjs@main` | Builds EVJS packages, starts its basic app with `ev dev`, and runs its `bundler-utoopack` Playwright project |
 | `evjs-shared-runtime` | `afx-team/evjs@main` | Enables `sharedRuntime` in the disposable two-page MPA example, runs its Chromium E2E, and verifies both pages load the same runtime asset last |
 | `evjs-h5` | `afx-team/evjs@main` | Checks dev SSR with three named server entries and source maps, then builds an Android 5 / iOS 8 MPA and checks `marked` rendering and named RegExp behavior in Chromium |
 
-Every suite verifies that its expected output directory exists and is non-empty. Node.js 22 is used in CI, satisfying utoopack's Node.js 20+ requirement.
+Every suite verifies that its expected output directory exists and is non-empty. The Ant Design UMD suite uses Node.js 26 to match the upstream build. Other suites use Node.js 22.
 
-Selecting `umi` or `all` also runs Umi's dev/browser E2E on Windows x64 through the same CI matrix and success check. The eight Linux suites retain their coverage, including Umi's qiankun E2Es.
+Selecting `umi` or `all` also runs Umi's dev/browser E2E on Windows x64 through the same CI matrix and success check. The Linux Umi suite also runs the qiankun E2Es.
 
 Linux builds and browser suites use Ubuntu 24.04 so consumer Playwright versions run on a supported OS when `ubuntu-latest` advances.
 
@@ -52,7 +53,7 @@ The same fixture has two nested SSR pages, `/effects/first.html` and `/effects/s
 
 ## Run locally
 
-Requirements: Node.js 22, Git, and [Utoo](https://github.com/utooland/utoo) 1.1.8 or newer. The project self-pins to Utoo 1.1.8.
+Requirements: Node.js 22 (26 for `ant-design-umd`), Git, and [Utoo](https://github.com/utooland/utoo) 1.1.8 or newer. The project self-pins to Utoo 1.1.8.
 
 ```bash
 ut install
@@ -67,6 +68,7 @@ ut ecosystem -- --list
 ut ecosystem -- --suite father --pack latest
 ut ecosystem -- --suite ant-design-pro --pack 1.5.3
 ut ecosystem -- --suite ant-design --pack latest
+ut ecosystem -- --suite ant-design-umd --pack latest
 ut ecosystem -- --suite evjs --pack latest
 ut ecosystem -- --suite evjs-h5 --pack latest
 
@@ -101,7 +103,7 @@ regression cannot accidentally exercise a published CLI instead of the candidate
 
 The **Utoopack ecosystem CI** workflow supports four entry points:
 
-- Daily schedule: the eight suites in `all` against the npm `latest` tag.
+- Daily schedule: every suite in `all` against the npm `latest` tag.
 - Manual run: choose npm/source mode, an individual suite or `all`, and optionally a harness branch to validate.
 - `repository_dispatch`: event type `utoopack-ecosystem-ci` with the same values in `client_payload`.
 - Reusable workflow: call it directly from the utoo repository so the result appears on the originating PR or commit.
@@ -110,7 +112,7 @@ In `npm` mode, `pack_spec` is an npm version or dist-tag. In `source` mode, the 
 
 Source runs selecting Windows also prepare a Windows candidate using Utoo's existing cross-compilation scripts. Linux and Windows tarballs are separate artifacts; the Windows binding is embedded in the CJS and ESM wrappers. npm runs install the published binding normally.
 
-The workflow's `all` selector runs all eight suites, including `evjs-shared-runtime` and `evjs-h5`, on the daily schedule and for Utoopack releases. It is a workflow input, not a name accepted by the local `ut ecosystem -- --suite` CLI. Select either suite individually to run its regression alone, or use `source` mode to test a Utoo ref before its npm release. The candidate must support `sharedRuntime` and include compatible SWC runtime helpers for both checks to pass.
+The workflow's `all` selector runs every suite on the daily schedule and for Utoopack releases. For a local run, pass an individual suite name to `ut ecosystem -- --suite`. The `evjs-shared-runtime` and `evjs-h5` checks require a candidate with `sharedRuntime` and compatible SWC runtime helpers.
 
 ### Call from the utoo repository
 
