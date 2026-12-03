@@ -74,20 +74,12 @@ test('Ant Design UMD tests both distribution bundles on every upstream Jest shar
   assert.equal(suite.ref, 'master');
   assert.equal(suite.candidateResolveFrom, 'node_modules/father/package.json');
   assert.deepEqual(suite.install, [['ut', 'install']]);
-  const [compile, build, check, install, ...shards] = suite.test;
+  const [compile, build, check, install, shards] = suite.test;
   assert.deepEqual(compile, ['ut', 'compile']);
   assert.equal(path.basename(build[1]), 'build-ant-design-umd.mjs');
   assert.deepEqual(check, ['ut', 'test:dekko']);
   assert.deepEqual(install, ['ut', 'install']);
-  assert.deepEqual(
-    shards.map((command) => command.join(' ')),
-    [
-      'ut x cross-env LIB_DIR=dist ut test -- --maxWorkers=2 --shard=1/2',
-      'ut x cross-env LIB_DIR=dist ut test -- --maxWorkers=2 --shard=2/2',
-      'ut x cross-env LIB_DIR=dist-min ut test -- --maxWorkers=2 --shard=1/2',
-      'ut x cross-env LIB_DIR=dist-min ut test -- --maxWorkers=2 --shard=2/2',
-    ],
-  );
+  assert.equal(path.basename(shards[1]), 'test-ant-design-umd.mjs');
 });
 
 test('Ant Design Pro covers both production build and utoopack dev', () => {

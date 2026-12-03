@@ -20,6 +20,9 @@ const fatherInlineCss = fileURLToPath(
 const buildAntDesignUmd = fileURLToPath(
   new URL('../scripts/build-ant-design-umd.mjs', import.meta.url),
 );
+const testAntDesignUmd = fileURLToPath(
+  new URL('../scripts/test-ant-design-umd.mjs', import.meta.url),
+);
 const evjsUtoopackDevSmoke = fileURLToPath(
   new URL('../scripts/evjs-utoopack-dev-smoke.mjs', import.meta.url),
 );
@@ -187,14 +190,7 @@ export const SUITES = Object.freeze({
       // Upstream Jest jobs install the original React dependencies and use
       // the dist artifacts produced by the React 18 build.
       ut('install'),
-      ...['dist', 'dist-min'].flatMap((libDir) =>
-        ['1/2', '2/2'].map((shard) =>
-          ut(
-            'x', 'cross-env', `LIB_DIR=${libDir}`,
-            'ut', 'test', '--', '--maxWorkers=2', `--shard=${shard}`,
-          ),
-        ),
-      ),
+      ['node', testAntDesignUmd],
     ],
     nonEmptyDirectories: ['dist'],
   },
