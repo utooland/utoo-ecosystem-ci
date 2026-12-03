@@ -80,12 +80,12 @@ test('Ant Design UMD tests both distribution bundles on every upstream Jest shar
   assert.deepEqual(check, ['ut', 'test:dekko']);
   assert.deepEqual(install, ['ut', 'install']);
   assert.deepEqual(
-    shards.map(({ env, command }) => [env.LIB_DIR, command.join(' ')]),
+    shards.map((command) => command.join(' ')),
     [
-      ['dist', 'ut test -- --maxWorkers=2 --shard=1/2'],
-      ['dist', 'ut test -- --maxWorkers=2 --shard=2/2'],
-      ['dist-min', 'ut test -- --maxWorkers=2 --shard=1/2'],
-      ['dist-min', 'ut test -- --maxWorkers=2 --shard=2/2'],
+      'ut x cross-env LIB_DIR=dist ut test -- --maxWorkers=2 --shard=1/2',
+      'ut x cross-env LIB_DIR=dist ut test -- --maxWorkers=2 --shard=2/2',
+      'ut x cross-env LIB_DIR=dist-min ut test -- --maxWorkers=2 --shard=1/2',
+      'ut x cross-env LIB_DIR=dist-min ut test -- --maxWorkers=2 --shard=2/2',
     ],
   );
 });

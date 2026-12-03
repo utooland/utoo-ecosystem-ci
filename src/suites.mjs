@@ -188,10 +188,12 @@ export const SUITES = Object.freeze({
       // the dist artifacts produced by the React 18 build.
       ut('install'),
       ...['dist', 'dist-min'].flatMap((libDir) =>
-        ['1/2', '2/2'].map((shard) => ({
-          command: ut('test', '--', '--maxWorkers=2', `--shard=${shard}`),
-          env: { LIB_DIR: libDir },
-        })),
+        ['1/2', '2/2'].map((shard) =>
+          ut(
+            'x', 'cross-env', `LIB_DIR=${libDir}`,
+            'ut', 'test', '--', '--maxWorkers=2', `--shard=${shard}`,
+          ),
+        ),
       ),
     ],
     nonEmptyDirectories: ['dist'],
