@@ -1,0 +1,27 @@
+test/ant-design-umd.test.mjs
+  s_3885c34d0e08b3::t_d2bd6420a25e6e 1-27
+README.md
+  s_3885c34d0e08b3::t_39241c029641bd 18
+test/suites.test.mjs
+  s_3885c34d0e08b3::t_d2bd6420a25e6e 77,82
+src/suites.mjs
+  s_3885c34d0e08b3::t_d2bd6420a25e6e 23-25,193
+scripts/test-ant-design-umd.mjs
+  s_3885c34d0e08b3::t_d2bd6420a25e6e 1-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e5243afb0ac1b9443ff1c268632be51dfce9f1c1",
+  "prompts": {},
+  "sessions": {
+    "s_3885c34d0e08b3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a57-b477-7ec1-a3a1-dc518761e2b1",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <zoomdong@U-0K627Y2C-2335.local>"
+    }
+  }
+}
