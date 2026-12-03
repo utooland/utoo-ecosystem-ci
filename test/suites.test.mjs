@@ -38,6 +38,7 @@ test('defines the requested ecosystem suites', () => {
     'umi',
     'ant-design-pro',
     'ant-design',
+    'ant-design-umd',
     'father',
     'dumi',
     'evjs',
@@ -65,6 +66,28 @@ test('Ant Design covers the issue 3332 production and dev reproduction', () => {
     'start',
   ]);
   assert.deepEqual(suite.nonEmptyDirectories, ['_site']);
+});
+
+test('Ant Design UMD tests both distribution bundles on every upstream Jest shard', () => {
+  const suite = SUITES['ant-design-umd'];
+  assert.equal(suite.repository, 'ant-design/ant-design');
+  assert.equal(suite.ref, 'master');
+  assert.equal(suite.candidateResolveFrom, 'node_modules/father/package.json');
+  assert.deepEqual(suite.install, [['ut', 'install']]);
+  const [compile, build, check, install, ...shards] = suite.test;
+  assert.deepEqual(compile, ['ut', 'compile']);
+  assert.equal(path.basename(build[1]), 'build-ant-design-umd.mjs');
+  assert.deepEqual(check, ['ut', 'test:dekko']);
+  assert.deepEqual(install, ['ut', 'install']);
+  assert.deepEqual(
+    shards.map(({ env, command }) => [env.LIB_DIR, command.join(' ')]),
+    [
+      ['dist', 'ut test -- --maxWorkers=2 --shard=1/2'],
+      ['dist', 'ut test -- --maxWorkers=2 --shard=2/2'],
+      ['dist-min', 'ut test -- --maxWorkers=2 --shard=1/2'],
+      ['dist-min', 'ut test -- --maxWorkers=2 --shard=2/2'],
+    ],
+  );
 });
 
 test('Ant Design Pro covers both production build and utoopack dev', () => {

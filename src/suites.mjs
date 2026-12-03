@@ -17,6 +17,9 @@ const prepareDumiExample = fileURLToPath(
 const fatherInlineCss = fileURLToPath(
   new URL('../scripts/father-inline-css.mjs', import.meta.url),
 );
+const buildAntDesignUmd = fileURLToPath(
+  new URL('../scripts/build-ant-design-umd.mjs', import.meta.url),
+);
 const evjsUtoopackDevSmoke = fileURLToPath(
   new URL('../scripts/evjs-utoopack-dev-smoke.mjs', import.meta.url),
 );
@@ -169,6 +172,29 @@ export const SUITES = Object.freeze({
       },
     ],
     nonEmptyDirectories: ['_site'],
+  },
+  'ant-design-umd': {
+    title: 'Ant Design UMD',
+    repository: 'ant-design/ant-design',
+    ref: 'master',
+    packageManager: 'npm',
+    candidateResolveFrom: 'node_modules/father/package.json',
+    install: [ut('install')],
+    test: [
+      ut('compile'),
+      ['node', buildAntDesignUmd],
+      ut('test:dekko'),
+      // Upstream Jest jobs install the original React dependencies and use
+      // the dist artifacts produced by the React 18 build.
+      ut('install'),
+      ...['dist', 'dist-min'].flatMap((libDir) =>
+        ['1/2', '2/2'].map((shard) => ({
+          command: ut('test', '--', '--maxWorkers=2', `--shard=${shard}`),
+          env: { LIB_DIR: libDir },
+        })),
+      ),
+    ],
+    nonEmptyDirectories: ['dist'],
   },
   father: {
     title: 'Father',
