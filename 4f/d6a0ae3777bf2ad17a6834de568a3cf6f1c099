@@ -1,0 +1,32 @@
+src/suites.mjs
+  s_3885c34d0e08b3::t_22cd320dbca3cd 20-22,176-197
+  s_3885c34d0e08b3::t_5d0eed61fe6862 198
+scripts/build-ant-design-umd.mjs
+  s_3885c34d0e08b3::t_22cd320dbca3cd 1-11
+test/suites.test.mjs
+  s_3885c34d0e08b3::t_22cd320dbca3cd 41,71-90
+  s_3885c34d0e08b3::t_77074428c0ddfd 91-92
+.github/workflows/ecosystem-ci.yml
+  s_3885c34d0e08b3::t_f36ce0a25936ea 80,160-161,366,369,372,376
+scripts/check-workflow.mjs
+  s_3885c34d0e08b3::t_f36ce0a25936ea 25,61
+README.md
+  s_3885c34d0e08b3::t_4ffb33981b1048 25,27,56,71,106,115
+  s_3885c34d0e08b3::t_fb54e00a2eb533 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4fd6a0ae3777bf2ad17a6834de568a3cf6f1c099",
+  "prompts": {},
+  "sessions": {
+    "s_3885c34d0e08b3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a57-b477-7ec1-a3a1-dc518761e2b1",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <zoomdong@U-0K627Y2C-2335.local>"
+    }
+  }
+}
