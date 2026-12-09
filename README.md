@@ -18,7 +18,7 @@ Continuously validates published releases and source-built `@utoo/pack` candidat
 | `ant-design-umd` | `ant-design/ant-design@master` | Mirrors the upstream [`build` and `test-react-latest-dist` jobs](https://github.com/ant-design/ant-design/blob/master/.github/workflows/test.yml). Builds and checks the UMD files with Father and React 18, then tests `dist` and `dist-min` with the default React dependencies. The Actions job summary reports each Jest shard and any failed shard fails the suite. |
 | `father` | `umijs/father@master` | Builds Father and its utoopack UMD example; checks minified inline CSS output and runtime with source maps disabled |
 | `dumi` | `umijs/dumi@master` | Builds Dumi from source, then builds and starts a minimal site based on Dumi's official template with utoopack |
-| `evjs` | `afx-team/evjs@main` | Builds EVJS packages, starts its basic app with `ev dev`, and runs its `bundler-utoopack` Playwright project |
+| `evjs` | `afx-team/evjs@main` | Builds EVJS packages, checks browser HMR recovery after an incremental compile error in its basic app, and runs its `bundler-utoopack` Playwright project |
 | `evjs-shared-runtime` | `afx-team/evjs@main` | Enables `sharedRuntime` in the disposable two-page MPA example, runs its Chromium E2E, and verifies both pages load the same runtime asset last |
 | `evjs-h5` | `afx-team/evjs@main` | Checks dev SSR with three named server entries and source maps, then builds an Android 5 / iOS 8 MPA and checks `marked` rendering and named RegExp behavior in Chromium |
 
