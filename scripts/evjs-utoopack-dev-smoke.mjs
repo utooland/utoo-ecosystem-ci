@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 
+import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -9,6 +12,7 @@ const APP_READY_PATTERN =
   /App listening at:\s*\r?\n\s*Local:\s*(https?:\/\/[^\s]+)/;
 const ANSI_PATTERN = /\u001b\[[0-?]*[ -/]*[@-~]/g;
 const MAX_LOG_LENGTH = 200_000;
+const HMR_TIMEOUT = 30_000;
 
 const sleep = (milliseconds) =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -150,11 +154,80 @@ export async function stopServer(server) {
   }
 }
 
+async function verifyHmrRecovery(repoDir, url) {
+  const consumerRequire = createRequire(path.join(repoDir, 'package.json'));
+  const { chromium, expect } = consumerRequire('@playwright/test');
+  const sourcePath = path.join(repoDir, 'examples/basic/src/pages/page.tsx');
+  const original = await fs.readFile(sourcePath, 'utf8');
+  const initialHeading = 'Routing Patterns';
+  const updatedHeading = 'Routing Patterns after HMR recovery';
+  const initialMarkup = `<h2>${initialHeading}</h2>`;
+  assert.ok(original.includes(initialMarkup), `Missing HMR fixture heading in ${sourcePath}`);
+  const corrected = original.replace(initialMarkup, `<h2>${updatedHeading}</h2>`);
+
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    let subscribed = false;
+    const errors = [];
+
+    page.on('websocket', (socket) => {
+      if (new URL(socket.url()).pathname !== '/turbopack-hmr') return;
+      socket.on('framesent', ({ payload }) => {
+        if (typeof payload === 'string' && JSON.parse(payload).type === 'turbopack-subscribe') {
+          subscribed = true;
+        }
+      });
+      socket.on('framereceived', ({ payload }) => {
+        if (typeof payload !== 'string') return;
+        const message = JSON.parse(payload);
+        if (message.action === 'built') {
+          errors.push(...message.errors.map((error) => error.message));
+        }
+      });
+    });
+
+    await page.goto(url);
+    const initial = page.getByRole('heading', { name: initialHeading, exact: true });
+    const updated = page.getByRole('heading', { name: updatedHeading, exact: true });
+    await expect(initial).toBeVisible({ timeout: HMR_TIMEOUT });
+    await expect.poll(() => subscribed, {
+      message: 'The browser must subscribe to the Pack HMR socket',
+      timeout: HMR_TIMEOUT,
+    }).toBe(true);
+
+    const navigations = [];
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) navigations.push(frame.url());
+    });
+
+    try {
+      await fs.writeFile(sourcePath, `${corrected}\nconst ecosystemHmrInvalid = ;\n`);
+      await expect.poll(() => errors, {
+        message: 'The subscribed browser must receive the intentional compile error',
+        timeout: HMR_TIMEOUT,
+      }).toContainEqual(expect.stringContaining('ecosystemHmrInvalid'));
+      await expect(initial).toBeVisible();
+      await expect(updated).toHaveCount(0);
+
+      await fs.writeFile(sourcePath, corrected);
+      await expect(updated).toBeVisible({ timeout: HMR_TIMEOUT });
+      assert.deepEqual(navigations, [], 'HMR recovery must not reload the page');
+      console.log('Verified EVJS browser HMR recovery after an incremental compile error');
+    } finally {
+      await fs.writeFile(sourcePath, original);
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
 export async function main(repoDir = process.cwd()) {
   const runningServer = startServer(repoDir);
 
   try {
-    await waitForServer(runningServer);
+    const url = await waitForServer(runningServer);
+    await verifyHmrRecovery(repoDir, url);
   } finally {
     await stopServer(runningServer.server);
   }
