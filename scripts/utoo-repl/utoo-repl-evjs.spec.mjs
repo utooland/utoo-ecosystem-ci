@@ -11,13 +11,9 @@ test('renders EVJS 0.2 routes with Tailwind and preserves dialog state on HMR', 
   const heading = app.getByRole('heading', { name: 'EVJS Web Fixture' });
   await expect(heading).toBeVisible({ timeout: 180_000 });
 
-  // Confirm Tailwind CSS utilities were compiled and applied.
-  const headingStyle = await heading.evaluate((element) => {
-    const computed = window.getComputedStyle(element);
-    return { fontSize: computed.fontSize, fontWeight: computed.fontWeight };
-  });
-  expect(Number.parseFloat(headingStyle.fontSize)).toBeGreaterThanOrEqual(28);
-  expect(Number.parseInt(headingStyle.fontWeight, 10)).toBeGreaterThanOrEqual(600);
+  // Match text-3xl exactly. Chromium's unstyled h1 is already 32px and bold.
+  await expect(heading).toHaveCSS('font-size', '30px');
+  await expect(heading).toHaveCSS('font-weight', '700');
 
   // Exercise @evjs/client hash routing and Radix/shadcn gallery rendering.
   await app.getByRole('link', { name: 'Open Component Gallery' }).click();
