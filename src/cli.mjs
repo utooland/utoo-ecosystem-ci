@@ -158,7 +158,7 @@ function appendSummary({ name, suite, repository, ref, commit, candidate }) {
 function candidateSpecs(suite, options) {
   if (suite.candidate === '@utoo/web') {
     if (options.pack || options.packShared || options.packCli) {
-      throw new Error('Utoo REPL accepts --web only, without Pack overrides');
+      throw new Error('Web suites accept --web only, without Pack overrides');
     }
     if (!options.web) throw new Error('Missing required --web');
     const webSpec = options.web.replace(/^@utoo\/web@/, '');
@@ -168,7 +168,7 @@ function candidateSpecs(suite, options) {
     return { webSpec };
   }
 
-  if (options.web) throw new Error('--web requires the utoo-repl suite');
+  if (options.web) throw new Error('--web requires a Web suite');
   if (!options.pack) throw new Error('Missing required --pack');
   const packSpec = normalizeDependencySpec(options.pack);
   const packSharedSpec = normalizeDependencySpec(
