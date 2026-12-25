@@ -11,13 +11,9 @@ test('renders React Kanban app with Tailwind and preserves state on HMR', async 
   const heading = app.getByRole('heading', { name: 'Task Board' });
   await expect(heading).toBeVisible({ timeout: 180_000 });
 
-  // Confirm Tailwind CSS utilities were compiled and applied.
-  const headingStyle = await heading.evaluate((element) => {
-    const computed = window.getComputedStyle(element);
-    return { fontSize: computed.fontSize, fontWeight: computed.fontWeight };
-  });
-  expect(Number.parseFloat(headingStyle.fontSize)).toBeGreaterThanOrEqual(22);
-  expect(Number.parseInt(headingStyle.fontWeight, 10)).toBeGreaterThanOrEqual(600);
+  // Match text-2xl exactly. Chromium's unstyled h1 is already 32px and bold.
+  await expect(heading).toHaveCSS('font-size', '24px');
+  await expect(heading).toHaveCSS('font-weight', '700');
 
   // Exercise react-hook-form + zod + Radix Sheet task creation.
   await app.getByRole('button', { name: 'Add Task (To Do)' }).click();
