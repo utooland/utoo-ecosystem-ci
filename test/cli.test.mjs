@@ -27,6 +27,25 @@ test('selects the CLI candidate independently of the bundler candidate', () => {
   assert.equal(options.packCli, '1.5.30');
 });
 
+test('REPL accepts a published Web version without resolving Pack candidates', async (context) => {
+  const log = context.mock.method(console, 'log', () => {});
+  const options = parseArgs(['--suite', 'utoo-repl', '--web', '1.5.3-rc.3', '--dry-run']);
+  await run(options);
+  const plan = JSON.parse(log.mock.calls[0].arguments[0]);
+  assert.equal(plan.webSpec, '1.5.3-rc.3');
+  assert.equal(plan.packSpec, undefined);
+  assert.equal(plan.packSharedSpec, undefined);
+  assert.equal(plan.packCliSpec, undefined);
+});
+
+test('rejects missing, mixed and local Web candidates before cloning', async () => {
+  const web = { suite: 'utoo-repl', dryRun: true };
+  await assert.rejects(run(web), /Missing required --web/);
+  await assert.rejects(run({ ...web, web: 'latest', pack: 'latest' }), /without Pack overrides/);
+  await assert.rejects(run({ ...web, web: 'file:utoo-web.tgz' }), /npm version or dist-tag/);
+  await assert.rejects(run({ suite: 'umi', web: 'latest', dryRun: true }), /requires the utoo-repl suite/);
+});
+
 test('requires a CLI tarball when the Umi suite uses a local pack candidate', async (context) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'utoo-cli-spec-'));
   context.after(() => fs.rmSync(directory, { recursive: true, force: true }));

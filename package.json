@@ -2,7 +2,7 @@
   "name": "utoopack-ecosystem-ci",
   "version": "0.1.0",
   "private": true,
-  "description": "Ecosystem CI for validating Utoopack against Umi, Ant Design Pro, Father, Dumi, and EVJS",
+  "description": "Ecosystem CI for Utoopack and @utoo/web consumers",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -16,6 +16,7 @@
     "node": ">=22"
   },
   "devDependencies": {
+    "@playwright/test": "1.60.0",
     "@utoo/lint": "0.2.2"
   }
 }

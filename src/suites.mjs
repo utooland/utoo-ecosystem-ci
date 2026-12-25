@@ -2,6 +2,13 @@ import { fileURLToPath } from 'node:url';
 
 const pnpm = (...args) => ['corepack', 'pnpm', ...args];
 const ut = (...args) => ['ut', ...args];
+const replPnpm = (...args) => ['corepack', 'pnpm@10.34.5', ...args];
+const replPlaywright = fileURLToPath(
+  new URL('../node_modules/@playwright/test/cli.js', import.meta.url),
+);
+const replConfig = fileURLToPath(
+  new URL('../scripts/utoo-repl/playwright.config.mjs', import.meta.url),
+);
 const umiUtoopackE2E = fileURLToPath(
   new URL('../scripts/umi-utoopack-e2e.mjs', import.meta.url),
 );
@@ -276,6 +283,25 @@ export const SUITES = Object.freeze({
       ],
     ],
     nonEmptyDirectories: ['examples/ecosystem-h5/dist/client'],
+  },
+  'utoo-repl': {
+    title: 'Utoo REPL',
+    repository: 'utooland/utoo-repl',
+    ref: 'main',
+    candidate: '@utoo/web',
+    packageManager: 'pnpm',
+    env: {
+      // The REPL has a pnpm lock but no packageManager. Do not inherit
+      // the harness's Utoo pin from the parent directory.
+      COREPACK_ENABLE_PROJECT_SPEC: '0',
+      NEXT_TELEMETRY_DISABLED: '1',
+    },
+    install: [replPnpm('install', '--no-frozen-lockfile')],
+    test: [
+      replPnpm('build'),
+      ['node', replPlaywright, 'test', '--config', replConfig],
+    ],
+    nonEmptyDirectories: ['.next/static'],
   },
 });
 
