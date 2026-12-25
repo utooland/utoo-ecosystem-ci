@@ -1,0 +1,26 @@
+scripts/utoo-repl/utoo-repl-evjs.spec.mjs
+  s_f231087842e829::t_356d68e341e61c 14-16
+scripts/utoo-repl/utoo-repl-react-app.spec.mjs
+  s_f231087842e829::t_356d68e341e61c 14-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "74385ce2661e1b77267cb96002fd1ae847219dd9",
+  "prompts": {},
+  "sessions": {
+    "s_f231087842e829": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a676-6ff5-70f3-9c29-fcca88531641",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "zoomdong <zoomdong@U-0K627Y2C-2335.local>"
+    }
+  },
+  "trace_turns": {
+    "t_16c6e723b30db9": 25,
+    "t_356d68e341e61c": 26,
+    "t_ae03639c6507d4": 25
+  }
+}

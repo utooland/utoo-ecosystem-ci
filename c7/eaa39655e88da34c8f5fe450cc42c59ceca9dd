@@ -1,0 +1,75 @@
+src/manifest.mjs
+  s_5e2817b268c6b9::t_4f266ef81771bb 57,61,69
+  s_5e2817b268c6b9::t_a6d80403ac1a5c 62-68,70
+package.json
+  s_5e2817b268c6b9::t_eaeb3601c44022 5,19
+src/cli.mjs
+  s_5e2817b268c6b9::t_3a94cd5b81fe36 177-179,181
+  s_5e2817b268c6b9::t_8a45b9e596c4fc 112,143,146,151-152,199,210,223-229,240,263,265,267,295,298
+  s_5e2817b268c6b9::t_a9838430a4cd82 22,107,111,158-164,166-176,180,182,222,262,264,270,272
+  s_5e2817b268c6b9::t_2f71f202583178 165
+  s_5e2817b268c6b9::t_ff8b86b83864b4 183-184
+scripts/check-workflow.mjs
+  s_5e2817b268c6b9::t_4ba4b13096e9e6 52
+  s_5e2817b268c6b9::t_a58db1f0db96b5 5,10-26,50-51
+src/suites.mjs
+  s_5e2817b268c6b9::t_4f266ef81771bb 5-11,287-304
+  s_5e2817b268c6b9::t_78eb16a8d41505 305
+test/suites.test.mjs
+  s_5e2817b268c6b9::t_a58db1f0db96b5 47,51-59
+  s_5e2817b268c6b9::t_e4dda61510ff66 60-61
+scripts/utoo-repl/playwright.config.mjs
+  s_5e2817b268c6b9::t_9403fb33aa92c6 1-26
+test/manifest.test.mjs
+  s_5e2817b268c6b9::t_2f71f202583178 20-34
+README.md
+  s_5e2817b268c6b9::t_0ddb38ee1df173 7,9,15,103-125,138
+.github/workflows/web-ecosystem-ci.yml
+  s_5e2817b268c6b9::t_36f032b2a7f8e4 9,29-31,56-57,61-75
+  s_5e2817b268c6b9::t_459792fdbc43a2 1-8,10-28,32-55,58-60,76-84
+test/cli.test.mjs
+  s_5e2817b268c6b9::t_2f71f202583178 30-48
+scripts/utoo-repl/utoo-repl.spec.mjs
+  s_5e2817b268c6b9::t_9318b7d4c51bad 4,15,17-21,23-25,27,32-37,41-45
+  s_5e2817b268c6b9::t_7205b76b194362 16,28
+  s_5e2817b268c6b9::t_1909f3185771d7 1-3,13-14,26,29-31,38-40,47
+  s_5e2817b268c6b9::t_3e55db722f9d11 5-12,22,46
+package-lock.json
+  s_5e2817b268c6b9::t_776df8b394c4bc 11,18-33,130-144,154-185
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.2",
+  "base_commit_sha": "c7eaa39655e88da34c8f5fe450cc42c59ceca9dd",
+  "prompts": {},
+  "sessions": {
+    "s_5e2817b268c6b9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab21-b32f-74f2-89fe-f7c09d85c963",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "zoomdong <zoomdong@U-0K627Y2C-2335.local>"
+    }
+  },
+  "trace_turns": {
+    "t_0ddb38ee1df173": 5,
+    "t_1909f3185771d7": 2,
+    "t_2f71f202583178": 5,
+    "t_36f032b2a7f8e4": 4,
+    "t_3a94cd5b81fe36": 5,
+    "t_3e55db722f9d11": 2,
+    "t_459792fdbc43a2": 2,
+    "t_4ba4b13096e9e6": 4,
+    "t_4f266ef81771bb": 2,
+    "t_7205b76b194362": 4,
+    "t_8a45b9e596c4fc": 2,
+    "t_8f9cd3e35ed333": 4,
+    "t_9318b7d4c51bad": 5,
+    "t_9403fb33aa92c6": 2,
+    "t_a58db1f0db96b5": 2,
+    "t_a6d80403ac1a5c": 4,
+    "t_a9838430a4cd82": 4,
+    "t_eaeb3601c44022": 2
+  }
+}
