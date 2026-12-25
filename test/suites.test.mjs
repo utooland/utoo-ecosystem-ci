@@ -44,7 +44,19 @@ test('defines the requested ecosystem suites', () => {
     'evjs',
     'evjs-shared-runtime',
     'evjs-h5',
+    'utoo-repl',
   ]);
+});
+
+test('REPL consumes Web and runs its Next.js production build before Chromium', () => {
+  const suite = getSuite('utoo-repl');
+  assert.equal(suite.repository, 'utooland/utoo-repl');
+  assert.equal(suite.candidate, '@utoo/web');
+  assert.equal(suite.packageManager, 'pnpm');
+  assert.ok(suite.install[0].includes('--no-frozen-lockfile'));
+  assert.equal(suite.test[0].at(-1), 'build');
+  assert.equal(path.basename(suite.test[1].at(-1)), 'playwright.config.mjs');
+  assert.deepEqual(suite.nonEmptyDirectories, ['.next/static']);
 });
 
 test('Ant Design covers the issue 3332 production and dev reproduction', () => {

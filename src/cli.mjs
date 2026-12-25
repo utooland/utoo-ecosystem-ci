@@ -19,6 +19,7 @@ export function parseArgs(argv) {
   const valueOptions = new Map([
     ['--suite', 'suite'],
     ['--pack', 'pack'],
+    ['--web', 'web'],
     ['--pack-shared', 'packShared'],
     ['--pack-cli', 'packCli'],
     ['--ref', 'ref'],
@@ -103,11 +104,12 @@ function removeStaleCandidateDirectories(repoDir, directories = []) {
   }
 }
 
-function getInstalledPack(repoDir, resolveFrom = 'package.json', name = '@utoo/pack') {
+function getInstalledPackage(repoDir, name, resolveFrom = 'package.json') {
   const requireFromConsumer = createRequire(path.join(repoDir, resolveFrom));
   const manifest = requireFromConsumer.resolve(`${name}/package.json`);
   const pkg = JSON.parse(fs.readFileSync(manifest, 'utf8'));
-  return { manifest, version: pkg.version };
+  if (pkg.name !== name) throw new Error(`Expected ${name} at ${manifest}, found ${pkg.name}`);
+  return { name, manifest, version: pkg.version };
 }
 
 export function selectNpmViewVersion(stdout) {
@@ -138,19 +140,46 @@ async function getCommit(repoDir) {
   return stdout.trim();
 }
 
-function appendSummary({ name, suite, repository, ref, commit, pack }) {
+function appendSummary({ name, suite, repository, ref, commit, candidate }) {
   if (!process.env.GITHUB_STEP_SUMMARY) return;
   const body = [
-    `## ${suite.title} utoopack ecosystem CI`,
+    `## ${suite.title} ecosystem CI`,
     '',
     `- Suite: \`${name}\``,
     `- Consumer: \`${repository}@${ref}\``,
     `- Consumer commit: \`${commit}\``,
-    `- @utoo/pack: \`${pack.version}\``,
-    `- Resolved from: \`${pack.manifest}\``,
+    `- ${candidate.name}: \`${candidate.version}\``,
+    `- Resolved from: \`${candidate.manifest}\``,
     '',
   ].join('\n');
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, body);
+}
+
+function candidateSpecs(suite, options) {
+  if (suite.candidate === '@utoo/web') {
+    if (options.pack || options.packShared || options.packCli) {
+      throw new Error('Utoo REPL accepts --web only, without Pack overrides');
+    }
+    if (!options.web) throw new Error('Missing required --web');
+    const webSpec = options.web.replace(/^@utoo\/web@/, '');
+    if (!/^\w[\w.-]*$/.test(webSpec) || webSpec.endsWith('.tgz')) {
+      throw new Error('Expected an npm version or dist-tag for --web');
+    }
+    return { webSpec };
+  }
+
+  if (options.web) throw new Error('--web requires the utoo-repl suite');
+  if (!options.pack) throw new Error('Missing required --pack');
+  const packSpec = normalizeDependencySpec(options.pack);
+  const packSharedSpec = normalizeDependencySpec(
+    options.packShared ?? options.pack,
+  );
+  if (!suite.requiresPackCli) return { packSpec, packSharedSpec };
+  if (packSpec.startsWith('file:') && !options.packCli) {
+    throw new Error('The Umi routing regression requires --pack-cli for a local candidate');
+  }
+  const packCliSpec = normalizeDependencySpec(options.packCli ?? options.pack);
+  return { packSpec, packSharedSpec, packCliSpec };
 }
 
 export async function run(options) {
@@ -163,22 +192,11 @@ export async function run(options) {
   }
 
   if (!options.suite) throw new Error('Missing required --suite');
-  if (!options.pack) throw new Error('Missing required --pack');
 
   const suite = getSuite(options.suite);
   const repository = options.repo ?? suite.repository;
   const ref = options.ref ?? suite.ref;
-  let packSpec = normalizeDependencySpec(options.pack);
-  let packSharedSpec = normalizeDependencySpec(
-    options.packShared ?? options.pack,
-  );
-  let packCliSpec;
-  if (suite.requiresPackCli) {
-    if (packSpec.startsWith('file:') && !options.packCli) {
-      throw new Error('The Umi routing regression requires --pack-cli for a local candidate');
-    }
-    packCliSpec = normalizeDependencySpec(options.packCli ?? options.pack);
-  }
+  const specs = candidateSpecs(suite, options);
   const repoDir = path.join(options.workspace, options.suite);
 
   if (options.dryRun) {
@@ -189,9 +207,7 @@ export async function run(options) {
           repository,
           ref,
           repoDir,
-          packSpec,
-          packSharedSpec,
-          ...(packCliSpec ? { packCliSpec } : {}),
+          ...specs,
           commands: [...suite.install, ...suite.test].map(
             (item) => formatCommand(commandShape(item).command),
           ),
@@ -203,13 +219,14 @@ export async function run(options) {
     return;
   }
 
-  packSpec = await resolveRegistrySpec('@utoo/pack', packSpec);
-  packSharedSpec = await resolveRegistrySpec(
-    '@utoo/pack-shared',
-    packSharedSpec,
-  );
-  if (packCliSpec) {
-    packCliSpec = await resolveRegistrySpec('@utoo/pack-cli', packCliSpec);
+  const name = suite.candidate ?? '@utoo/pack';
+  const primary = specs.webSpec ? 'webSpec' : 'packSpec';
+  specs[primary] = await resolveRegistrySpec(name, specs[primary]);
+  if (specs.packSharedSpec) {
+    specs.packSharedSpec = await resolveRegistrySpec('@utoo/pack-shared', specs.packSharedSpec);
+  }
+  if (specs.packCliSpec) {
+    specs.packCliSpec = await resolveRegistrySpec('@utoo/pack-cli', specs.packCliSpec);
   }
 
   fs.mkdirSync(options.workspace, { recursive: true });
@@ -220,7 +237,7 @@ export async function run(options) {
     await cloneAtRef(repository, ref, repoDir);
   }
 
-  patchConsumerManifest({ repoDir, suite, packSpec, packSharedSpec, packCliSpec });
+  patchConsumerManifest({ repoDir, suite, ...specs });
 
   const commonEnv = {
     CI: 'true',
@@ -242,18 +259,17 @@ export async function run(options) {
     repoDir,
     suite.staleCandidateDirectories,
   );
-  const pack = getInstalledPack(
-    repoDir,
-    suite.candidateResolveFrom ?? 'package.json',
-  );
-  console.log(`Using @utoo/pack@${pack.version} from ${pack.manifest}`);
-  if (!packSpec.startsWith('file:') && pack.version !== packSpec) {
+  const candidate = getInstalledPackage(repoDir, name, suite.candidateResolveFrom);
+  const spec = specs[primary];
+  console.log(`Using ${name}@${candidate.version} from ${candidate.manifest}`);
+  if (!spec.startsWith('file:') && candidate.version !== spec) {
     throw new Error(
-      `Candidate mismatch: requested @utoo/pack@${packSpec}, but installed ${pack.version}`,
+      `Candidate mismatch: requested ${name}@${spec}, but installed ${candidate.version}`,
     );
   }
+  const { packCliSpec } = specs;
   if (packCliSpec) {
-    const cli = getInstalledPack(repoDir, 'package.json', '@utoo/pack-cli');
+    const cli = getInstalledPackage(repoDir, '@utoo/pack-cli');
     console.log(`Using @utoo/pack-cli@${cli.version} from ${cli.manifest}`);
     if (!packCliSpec.startsWith('file:') && cli.version !== packCliSpec) {
       throw new Error(`CLI candidate mismatch: requested ${packCliSpec}, but installed ${cli.version}`);
@@ -276,10 +292,10 @@ export async function run(options) {
     repository,
     ref,
     commit,
-    pack,
+    candidate,
   });
   console.log(
-    `\nPASS ${options.suite}: ${repository}@${commit.slice(0, 12)} with @utoo/pack@${pack.version}`,
+    `\nPASS ${options.suite}: ${repository}@${commit.slice(0, 12)} with ${name}@${candidate.version}`,
   );
 }
 

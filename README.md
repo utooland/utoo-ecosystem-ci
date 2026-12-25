@@ -4,14 +4,15 @@
   </a>
 </p>
 
-<h1 align="center">utoopack-ecosystem-ci</h1>
+<h1 align="center">utoo-ecosystem-ci</h1>
 
-Continuously validates published releases and source-built `@utoo/pack` candidates against Umi, Ant Design Pro, Ant Design, Father, Dumi, and EVJS. Each suite injects the candidate into a fresh consumer checkout, runs its real utoopack build or E2E workflow in isolation, and verifies the expected output.
+Validates published `@utoo/web` releases against Utoo REPL and published or source-built `@utoo/pack` candidates against the Pack consumers below. Each suite installs the candidate in a fresh consumer checkout and verifies the build or browser behavior.
 
 ## Suites
 
 | Suite | Consumer | E2E coverage |
 | --- | --- | --- |
+| `utoo-repl` | `utooland/utoo-repl@main` | Builds the Next.js app and checks that saving a TSX edit in Chromium updates the preview while a React modal stays open |
 | `umi` | `umijs/umi@master` | Runs Umi's native utoopack browser E2E, contenthash HMR, framework routing, CLI fallback and dev shutdown regressions, plus its qiankun slave and utoopack master E2Es |
 | `ant-design-pro` | `ant-design/ant-design-pro@master` | Runs the production Umi Max + utoopack build and starts its utoopack dev server |
 | `ant-design` | `ant-design/ant-design@7793cab` | Runs the production Dumi site build and the exact utoopack dev startup from `utooland/utoo#3332` |
@@ -99,7 +100,29 @@ The Umi suite also installs `@utoo/pack-cli`. Registry runs default its version 
 tag to `--pack`; local tarball runs require `--pack-cli` explicitly so the CLI
 regression cannot accidentally exercise a published CLI instead of the candidate.
 
-## GitHub Actions
+## Utoo Web releases
+
+The [Web workflow](.github/workflows/web-ecosystem-ci.yml) runs after the
+`utooweb-v*` release publishes to npm. The caller passes the exact version as
+`web_spec`. You can also run **Utoo Web ecosystem CI** manually with a version
+or dist-tag. The Pack workflow's `all` selector covers only Pack suites.
+
+Run the same check locally with Node.js 22 and Corepack available.
+
+```bash
+ut install
+node node_modules/@playwright/test/cli.js install --only-shell chromium
+ut ecosystem -- --suite utoo-repl --web latest
+ut ecosystem -- --suite utoo-repl --web 1.5.17
+```
+
+The runner changes the REPL's direct `@utoo/web` dependency, installs with
+pnpm using its lockfile and verifies the resolved version before building.
+Add browser cases in [utoo-repl.spec.mjs](scripts/utoo-repl/utoo-repl.spec.mjs).
+Each test starts after the demo dependencies finish installing in OPFS.
+The workflow uploads a screenshot and Playwright trace on test failure.
+
+## Pack GitHub Actions
 
 The **Utoopack ecosystem CI** workflow supports four entry points:
 
@@ -112,7 +135,7 @@ In `npm` mode, `pack_spec` is an npm version or dist-tag. In `source` mode, the 
 
 Source runs selecting Windows also prepare a Windows candidate using Utoo's existing cross-compilation scripts. Linux and Windows tarballs are separate artifacts; the Windows binding is embedded in the CJS and ESM wrappers. npm runs install the published binding normally.
 
-The workflow's `all` selector runs every suite on the daily schedule and for Utoopack releases. For a local run, pass an individual suite name to `ut ecosystem -- --suite`. The `evjs-shared-runtime` and `evjs-h5` checks require a candidate with `sharedRuntime` and compatible SWC runtime helpers.
+The workflow's `all` selector runs every Pack suite on the daily schedule and for Utoopack releases. For a local run, pass an individual suite name to `ut ecosystem -- --suite`. The `evjs-shared-runtime` and `evjs-h5` checks require a candidate with `sharedRuntime` and compatible SWC runtime helpers.
 
 ### Call from the utoo repository
 

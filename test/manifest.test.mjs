@@ -17,6 +17,21 @@ test('normalizes package names and local tarballs', () => {
   assert.equal(normalizeDependencySpec(tarball), `file:${tarball}`);
 });
 
+test('REPL changes only the direct @utoo/web dependency', (context) => {
+  const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'utoo-repl-'));
+  context.after(() => fs.rmSync(repoDir, { recursive: true, force: true }));
+  const manifest = path.join(repoDir, 'package.json');
+  const pkg = {
+    dependencies: { '@utoo/web': '1.5.8', next: 'canary' },
+    devDependencies: { typescript: '^5.9.3' },
+    pnpm: { overrides: { keep: '1' } },
+  };
+  fs.writeFileSync(manifest, JSON.stringify(pkg));
+  patchConsumerManifest({ repoDir, suite: { packageManager: 'pnpm' }, webSpec: '1.5.17' });
+  pkg.dependencies['@utoo/web'] = '1.5.17';
+  assert.deepEqual(JSON.parse(fs.readFileSync(manifest, 'utf8')), pkg);
+});
+
 for (const packageManager of ['npm', 'pnpm']) {
   test(`keeps the CLI and its transitive bundler on the candidate in ${packageManager}`, (context) => {
     const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'utoo-cli-manifest-'));

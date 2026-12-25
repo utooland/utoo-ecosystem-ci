@@ -54,9 +54,20 @@ export function patchConsumerManifest({
   packSpec,
   packSharedSpec,
   packCliSpec,
+  webSpec,
 }) {
   const rootManifest = path.join(repoDir, 'package.json');
   const pkg = readJson(rootManifest);
+  if (webSpec) {
+    // Test the published dependency graph, including Web's own pack-shared.
+    if (!pkg.dependencies?.['@utoo/web']) {
+      throw new Error('The REPL must depend directly on @utoo/web');
+    }
+    pkg.dependencies['@utoo/web'] = webSpec;
+    writeJson(rootManifest, pkg);
+    return;
+  }
+
   const candidates = {
     '@utoo/pack': packSpec,
     '@utoo/pack-shared': packSharedSpec,
