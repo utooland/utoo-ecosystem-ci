@@ -7,6 +7,10 @@ on:
         description: Published @utoo/web version or dist-tag
         type: string
         required: true
+      suite:
+        description: Web suite name or all
+        type: string
+        default: all
       harness_ref:
         description: Ref of utooland/utoo-ecosystem-ci for cross-repository calls
         type: string
@@ -18,15 +22,53 @@ on:
         type: string
         required: true
         default: latest
+      suite:
+        description: Web suite
+        required: true
+        type: choice
+        options:
+          - all
+          - utoo-repl
+          - utoo-repl-evjs
+          - utoo-repl-react-app
+        default: all
 
 permissions:
   contents: read
 
 jobs:
-  repl:
-    name: Utoo REPL (Chromium)
+  config:
+    name: Resolve Web configuration
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+    steps:
+      - name: Resolve suite matrix
+        id: resolve
+        shell: bash
+        env:
+          SUITE: ${{ inputs.suite || 'all' }}
+        run: |
+          set -euo pipefail
+          case "$SUITE" in
+            all) matrix='["utoo-repl","utoo-repl-evjs","utoo-repl-react-app"]' ;;
+            utoo-repl|utoo-repl-evjs|utoo-repl-react-app) matrix="[\"$SUITE\"]" ;;
+            *)
+              echo "::error::Unsupported Web suite: $SUITE"
+              exit 1
+              ;;
+          esac
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  web:
+    name: ${{ matrix.suite }} (Chromium)
+    needs: config
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.config.outputs.matrix) }}
     env:
       WEB_SPEC: ${{ inputs.web_spec }}
     steps:
@@ -71,14 +113,14 @@ jobs:
           echo "::error::@utoo/web@$WEB_SPEC did not become available on npm"
           exit 1
 
-      - name: Build and test the REPL
-        run: node src/cli.mjs --suite utoo-repl --web "$WEB_SPEC"
+      - name: Build and test ${{ matrix.suite }}
+        run: node src/cli.mjs --suite "${{ matrix.suite }}" --web "$WEB_SPEC"
 
       - name: Upload Playwright failure diagnostics
         if: failure()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: utoo-repl-test-results
-          path: workspace/utoo-repl/test-results
+          name: ${{ matrix.suite }}-test-results
+          path: workspace/${{ matrix.suite }}/test-results
           if-no-files-found: ignore
           retention-days: 7

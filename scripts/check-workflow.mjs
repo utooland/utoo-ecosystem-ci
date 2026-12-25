@@ -47,7 +47,15 @@ assert.ok(
 );
 assert.doesNotMatch(workflow, /^\s+- release$/m, 'manual runs must not offer a separate release selector');
 
-assert.match(webWorkflow, /--suite utoo-repl/);
+const allWebSuites = ['utoo-repl', 'utoo-repl-evjs', 'utoo-repl-react-app'];
+for (const suite of allWebSuites) {
+  assert.match(webWorkflow, new RegExp(`- ${suite.replaceAll('-', '\\-')}(?:\\n|$)`));
+}
+assert.ok(
+  webWorkflow.includes(`all) matrix='${JSON.stringify(allWebSuites)}' ;;`),
+  `web all must select exactly ${allWebSuites.join(', ')}`,
+);
+assert.match(webWorkflow, /--suite "\$\{\{ matrix\.suite \}\}"/);
 assert.match(webWorkflow, /--web "\$WEB_SPEC"/);
 assert.doesNotMatch(webWorkflow, /schedule:|pull_request:|--pack\s|--pack-cli\s|prepare-candidate\.mjs/);
 assert.match(workflow, /schedule:/);

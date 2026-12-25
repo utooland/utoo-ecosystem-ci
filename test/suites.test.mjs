@@ -45,6 +45,8 @@ test('defines the requested ecosystem suites', () => {
     'evjs-shared-runtime',
     'evjs-h5',
     'utoo-repl',
+    'utoo-repl-evjs',
+    'utoo-repl-react-app',
   ]);
 });
 
@@ -57,6 +59,26 @@ test('REPL consumes Web and runs its Next.js production build before Chromium', 
   assert.equal(suite.test[0].at(-1), 'build');
   assert.equal(path.basename(suite.test[1].at(-1)), 'playwright.config.mjs');
   assert.deepEqual(suite.nonEmptyDirectories, ['.next/static']);
+});
+
+test('REPL fixture suites prepare demo_raw before building and run their own Playwright specs', () => {
+  const cases = [
+    ['utoo-repl-evjs', 'utoo-repl-evjs.spec.mjs'],
+    ['utoo-repl-react-app', 'utoo-repl-react-app.spec.mjs'],
+  ];
+  for (const [name, spec] of cases) {
+    const suite = getSuite(name);
+    assert.equal(suite.repository, SUITES['utoo-repl'].repository);
+    assert.equal(suite.candidate, '@utoo/web');
+    assert.equal(suite.packageManager, 'pnpm');
+    assert.deepEqual(suite.install, SUITES['utoo-repl'].install);
+    assert.equal(path.basename(suite.test[0][1]), 'prepare-utoo-repl-fixture.mjs');
+    assert.deepEqual(suite.test[0].slice(2), ['--fixture', name]);
+    assert.equal(suite.test[1].at(-1), 'build');
+    assert.equal(path.basename(suite.test[2].command.at(-1)), 'playwright.config.mjs');
+    assert.deepEqual(suite.test[2].env, { UTOO_REPL_SPEC: spec });
+    assert.deepEqual(suite.nonEmptyDirectories, ['.next/static']);
+  }
 });
 
 test('Ant Design covers the issue 3332 production and dev reproduction', () => {

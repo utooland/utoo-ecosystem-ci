@@ -2,9 +2,10 @@ import { defineConfig } from '@playwright/test';
 import path from 'node:path';
 
 const baseURL = 'http://127.0.0.1:3218';
+const testMatch = process.env.UTOO_REPL_SPEC || 'utoo-repl.spec.mjs';
 
 export default defineConfig({
-  testMatch: 'utoo-repl.spec.mjs',
+  testMatch,
   outputDir: path.resolve('test-results'),
   timeout: 15 * 60_000,
   expect: { timeout: 60_000 },

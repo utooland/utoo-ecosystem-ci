@@ -9,6 +9,9 @@ const replPlaywright = fileURLToPath(
 const replConfig = fileURLToPath(
   new URL('../scripts/utoo-repl/playwright.config.mjs', import.meta.url),
 );
+const prepareUtooReplFixture = fileURLToPath(
+  new URL('../scripts/prepare-utoo-repl-fixture.mjs', import.meta.url),
+);
 const umiUtoopackE2E = fileURLToPath(
   new URL('../scripts/umi-utoopack-e2e.mjs', import.meta.url),
 );
@@ -95,6 +98,26 @@ const evjsSuite = {
     'packages/bundler-utoopack/node_modules/@utoo/pack',
     'packages/bundler-utoopack/node_modules/@utoo/pack-shared',
   ],
+};
+
+const utooReplSuite = {
+  title: 'Utoo REPL',
+  repository: 'utooland/utoo-repl',
+  ref: 'main',
+  candidate: '@utoo/web',
+  packageManager: 'pnpm',
+  env: {
+    // The REPL has a pnpm lock but no packageManager. Do not inherit
+    // the harness's Utoo pin from the parent directory.
+    COREPACK_ENABLE_PROJECT_SPEC: '0',
+    NEXT_TELEMETRY_DISABLED: '1',
+  },
+  install: [replPnpm('install', '--no-frozen-lockfile')],
+  test: [
+    replPnpm('build'),
+    ['node', replPlaywright, 'test', '--config', replConfig],
+  ],
+  nonEmptyDirectories: ['.next/static'],
 };
 
 export const SUITES = Object.freeze({
@@ -284,24 +307,30 @@ export const SUITES = Object.freeze({
     ],
     nonEmptyDirectories: ['examples/ecosystem-h5/dist/client'],
   },
-  'utoo-repl': {
-    title: 'Utoo REPL',
-    repository: 'utooland/utoo-repl',
-    ref: 'main',
-    candidate: '@utoo/web',
-    packageManager: 'pnpm',
-    env: {
-      // The REPL has a pnpm lock but no packageManager. Do not inherit
-      // the harness's Utoo pin from the parent directory.
-      COREPACK_ENABLE_PROJECT_SPEC: '0',
-      NEXT_TELEMETRY_DISABLED: '1',
-    },
-    install: [replPnpm('install', '--no-frozen-lockfile')],
+  'utoo-repl': utooReplSuite,
+  'utoo-repl-evjs': {
+    ...utooReplSuite,
+    title: 'Utoo REPL (EVJS 0.2)',
     test: [
+      ['node', prepareUtooReplFixture, '--fixture', 'utoo-repl-evjs'],
       replPnpm('build'),
-      ['node', replPlaywright, 'test', '--config', replConfig],
+      {
+        command: ['node', replPlaywright, 'test', '--config', replConfig],
+        env: { UTOO_REPL_SPEC: 'utoo-repl-evjs.spec.mjs' },
+      },
     ],
-    nonEmptyDirectories: ['.next/static'],
+  },
+  'utoo-repl-react-app': {
+    ...utooReplSuite,
+    title: 'Utoo REPL (React App)',
+    test: [
+      ['node', prepareUtooReplFixture, '--fixture', 'utoo-repl-react-app'],
+      replPnpm('build'),
+      {
+        command: ['node', replPlaywright, 'test', '--config', replConfig],
+        env: { UTOO_REPL_SPEC: 'utoo-repl-react-app.spec.mjs' },
+      },
+    ],
   },
 });
 

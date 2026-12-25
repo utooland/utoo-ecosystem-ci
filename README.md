@@ -113,12 +113,19 @@ Run the same check locally with Node.js 22 and Corepack available.
 ut install
 node node_modules/@playwright/test/cli.js install --only-shell chromium
 ut ecosystem -- --suite utoo-repl --web latest
+ut ecosystem -- --suite utoo-repl-evjs --web latest
+ut ecosystem -- --suite utoo-repl-react-app --web latest
 ut ecosystem -- --suite utoo-repl --web 1.5.17
 ```
 
 The runner changes the REPL's direct `@utoo/web` dependency, installs with
 pnpm using its lockfile and verifies the resolved version before building.
-Add browser cases in [utoo-repl.spec.mjs](scripts/utoo-repl/utoo-repl.spec.mjs).
+`utoo-repl-evjs` and `utoo-repl-react-app` replace `app/demo_raw` with sanitized
+in-repo fixtures (`fixtures/utoo-repl-evjs` and `fixtures/utoo-repl-react-app`)
+before building Next.js, covering EVJS 0.2 hash routing, Tailwind CSS v3,
+Radix/shadcn UI components, React Router, React Hook Form + Zod, and Fast
+Refresh state preservation in Chromium.
+Add browser cases in [scripts/utoo-repl](scripts/utoo-repl/).
 Each test starts after the demo dependencies finish installing in OPFS.
 The workflow uploads a screenshot and Playwright trace on test failure.
 
