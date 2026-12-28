@@ -133,6 +133,7 @@ async function runBrowserPass({
   sampleMs,
   collectTelemetry,
   sharedProfileDir = null,
+  installTimeoutMs = 5 * 60_000,
 }) {
   const runTag = crypto.randomUUID();
   const proxyOpt = buildProxyOption(proxy, proxyBypass);
@@ -185,6 +186,15 @@ async function runBrowserPass({
     const cdp = await context.newCDPSession(page);
     await cdp.send('Performance.enable');
 
+    if (installMode !== 'cold') {
+      // Clear per-origin localStorage (e.g., Kanban tasks in utoo-repl-react-app)
+      // while keeping OPFS (/stores & node_modules) intact.
+      await cdp.send('Storage.clearDataForOrigin', {
+        origin: new URL(baseUrl).origin,
+        storageTypes: 'local_storage',
+      });
+    }
+
     const pageErrors = [];
     let tInstallStart = null;
     let tInstallDone = null;
@@ -217,7 +227,7 @@ async function runBrowserPass({
           /Finished to install dependencies|Dependency installation failed:/.test(
             message.text(),
           ),
-        timeout: 5 * 60_000,
+        timeout: installTimeoutMs,
       }),
       page.goto(baseUrl, { waitUntil: 'domcontentloaded' }),
     ]);
@@ -332,6 +342,7 @@ async function runTargetModes({
   proxy,
   proxyBypass,
   sampleMs,
+  installTimeoutMs = 5 * 60_000,
 }) {
   const needsWarm = installModes.some((mode) => mode !== 'cold');
   const sharedProfileDir =
@@ -356,6 +367,7 @@ async function runTargetModes({
         sampleMs,
         collectTelemetry: false,
         sharedProfileDir,
+        installTimeoutMs,
       });
     }
 
@@ -376,6 +388,7 @@ async function runTargetModes({
         sampleMs,
         collectTelemetry: true,
         sharedProfileDir,
+        installTimeoutMs,
       });
 
       if (mode === 'cold' && tarballCache) {
@@ -411,6 +424,7 @@ function formatRunLine(suite, mode, round, totalRounds, label, run) {
 
 export async function runBenchmark(options) {
   const installModes = options.installModes ?? ['cold', 'warm'];
+  const installTimeoutMs = options.installTimeoutMs ?? 5 * 60_000;
   const resultsPath = path.join(options.outDir, 'results.json');
   const workspace = options.workspace;
 
@@ -452,6 +466,7 @@ export async function runBenchmark(options) {
       storage: options.storage,
       network: options.network,
       sampleMs: options.sampleMs,
+      installTimeoutMs,
       mode: baselineMeta ? 'ab' : 'single',
     },
     targets: {
@@ -490,7 +505,7 @@ export async function runBenchmark(options) {
       if (tarballCache) {
         console.log(`[${suiteName}] Warming tarball cache...`);
         await runBrowserPass({
-          baseUrl: baseUrl ?? candUrl,
+          baseUrl: candUrl,
           scenarioName: suiteName,
           installMode: 'cold',
           storage: options.storage,
@@ -500,6 +515,7 @@ export async function runBenchmark(options) {
           proxyBypass: options.proxyBypass,
           sampleMs: options.sampleMs,
           collectTelemetry: false,
+          installTimeoutMs,
         });
         console.log(`[${suiteName}] Tarball cache ready (${tarballCache.size()} tarballs).`);
       }
@@ -533,6 +549,7 @@ export async function runBenchmark(options) {
             proxy: options.proxy,
             proxyBypass: options.proxyBypass,
             sampleMs: options.sampleMs,
+            installTimeoutMs,
           });
           for (const mode of installModes) {
             modes[mode].baseline.push(baseRuns[mode]);
@@ -550,6 +567,7 @@ export async function runBenchmark(options) {
           proxy: options.proxy,
           proxyBypass: options.proxyBypass,
           sampleMs: options.sampleMs,
+          installTimeoutMs,
         });
         for (const mode of installModes) {
           modes[mode].candidate.push(candRuns[mode]);

@@ -24,6 +24,7 @@ export function parseBenchArgs(argv) {
     storage: 'persistent',
     network: 'cache',
     sampleMs: 250,
+    installTimeoutMs: 5 * 60_000,
     workspace: path.resolve('workspace/bench-web'),
     outDir: defaultOutDir(),
     repository: 'utooland/utoo-repl',
@@ -56,6 +57,7 @@ export function parseBenchArgs(argv) {
       case '--proxy': options.proxy = value; break;
       case '--proxy-bypass': options.proxyBypass = value; break;
       case '--sample-ms': options.sampleMs = Number(value); break;
+      case '--install-timeout-ms': options.installTimeoutMs = Number(value); break;
       case '--workspace': options.workspace = path.resolve(value); break;
       case '--out': options.outDir = path.resolve(value); break;
       case '--repo': options.repository = value; break;
@@ -101,6 +103,9 @@ export function validateBenchOptions(rawOptions, cwd = process.cwd()) {
   }
   if (!Number.isInteger(rawOptions.sampleMs) || rawOptions.sampleMs < 20) {
     throw new Error(`Invalid --sample-ms value: ${rawOptions.sampleMs}`);
+  }
+  if (!Number.isInteger(rawOptions.installTimeoutMs) || rawOptions.installTimeoutMs < 1000) {
+    throw new Error(`Invalid --install-timeout-ms value: ${rawOptions.installTimeoutMs}`);
   }
 
   return {
@@ -151,6 +156,7 @@ export async function runBenchCli(rawOptions, cwd = process.cwd()) {
           storage: options.storage,
           network: options.network,
           sampleMs: options.sampleMs,
+          installTimeoutMs: options.installTimeoutMs,
           proxy: options.proxy ?? null,
           proxyBypass: options.proxyBypass ?? null,
           repository: options.repository,

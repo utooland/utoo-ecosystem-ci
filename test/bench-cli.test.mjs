@@ -52,6 +52,8 @@ test('supports dry-run with registry baseline and local tarball candidate', asyn
     tarball,
     '--rounds',
     '10',
+    '--install-timeout-ms',
+    '1800000',
     '--storage',
     'persistent',
     '--network',
@@ -64,6 +66,7 @@ test('supports dry-run with registry baseline and local tarball candidate', asyn
   assert.equal(plan.mode, 'ab');
   assert.deepEqual(plan.installModes, ['cold', 'warm']);
   assert.equal(plan.rounds, 10);
+  assert.equal(plan.installTimeoutMs, 1_800_000);
   assert.equal(plan.baseline.kind, 'registry');
   assert.equal(plan.baseline.spec, '1.5.18-beta.3');
   assert.equal(plan.candidate.kind, 'tarball');
@@ -90,6 +93,10 @@ test('validates required and invalid arguments', () => {
   );
   assert.doesNotThrow(() =>
     validateBenchOptions(parseBenchArgs(['--candidate', 'latest', '--storage', 'memory', '--install-mode', 'cold'])),
+  );
+  assert.throws(
+    () => validateBenchOptions(parseBenchArgs(['--candidate', 'latest', '--install-timeout-ms', '500'])),
+    /Invalid --install-timeout-ms/,
   );
   assert.throws(() => parseBenchArgs(['--candidate']), /requires a value/);
   assert.throws(() => parseBenchArgs(['--bogus', '1']), /Unknown argument/);
