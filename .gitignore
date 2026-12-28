@@ -1,5 +1,6 @@
 node_modules/
 candidate-artifacts/
 workspace/
+bench-reports/
 *.log
 .DS_Store

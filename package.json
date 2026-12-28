@@ -6,6 +6,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "bench:web": "node src/bench/cli.mjs",
     "check:workflow": "node scripts/check-workflow.mjs",
     "ecosystem": "node src/cli.mjs",
     "lint": "utoo-lint",

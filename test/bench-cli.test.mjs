@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { parseBenchArgs, runBenchCli, validateBenchOptions } from '../src/bench/cli.mjs';
+import { resolveInstallModes, resolveScenarios } from '../src/bench/scenarios.mjs';
+
+test('lists benchmark scenarios', async (context) => {
+  const log = context.mock.method(console, 'log', () => {});
+  await runBenchCli(parseBenchArgs(['--list']));
+  assert.equal(log.mock.calls.length, 3);
+  const lines = log.mock.calls.map((c) => c.arguments[0]);
+  assert.ok(lines.some((l) => l.startsWith('utoo-repl\t')));
+  assert.ok(lines.some((l) => l.startsWith('utoo-repl-evjs\t')));
+  assert.ok(lines.some((l) => l.startsWith('utoo-repl-react-app\t')));
+});
+
+test('resolves all and comma-separated suites', () => {
+  assert.deepEqual(resolveScenarios('all'), [
+    'utoo-repl',
+    'utoo-repl-evjs',
+    'utoo-repl-react-app',
+  ]);
+  assert.deepEqual(resolveScenarios('utoo-repl-evjs, utoo-repl, utoo-repl-evjs'), [
+    'utoo-repl-evjs',
+    'utoo-repl',
+  ]);
+  assert.throws(() => resolveScenarios('unknown'), /Unknown benchmark scenario/);
+});
+
+test('resolves install modes', () => {
+  assert.deepEqual(resolveInstallModes('all'), ['cold', 'warm', 'warm-store']);
+  assert.deepEqual(resolveInstallModes('warm, cold, warm'), ['warm', 'cold']);
+  assert.deepEqual(resolveInstallModes('warm-store'), ['warm-store']);
+  assert.throws(() => resolveInstallModes('invalid'), /Unknown --install-mode/);
+});
+
+test('supports dry-run with registry baseline and local tarball candidate', async (context) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'utoo-bench-cli-'));
+  context.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const tarball = path.join(dir, 'utoo-web-candidate.tgz');
+  fs.writeFileSync(tarball, 'fake-tarball');
+
+  const log = context.mock.method(console, 'log', () => {});
+  const opts = parseBenchArgs([
+    '--suite',
+    'utoo-repl,utoo-repl-evjs',
+    '--baseline',
+    '@utoo/web@1.5.18-beta.3',
+    '--candidate',
+    tarball,
+    '--rounds',
+    '10',
+    '--storage',
+    'persistent',
+    '--network',
+    'cache',
+    '--dry-run',
+  ]);
+  await runBenchCli(opts);
+  assert.equal(log.mock.calls.length, 1);
+  const plan = JSON.parse(log.mock.calls[0].arguments[0]);
+  assert.equal(plan.mode, 'ab');
+  assert.deepEqual(plan.installModes, ['cold', 'warm']);
+  assert.equal(plan.rounds, 10);
+  assert.equal(plan.baseline.kind, 'registry');
+  assert.equal(plan.baseline.spec, '1.5.18-beta.3');
+  assert.equal(plan.candidate.kind, 'tarball');
+  assert.equal(plan.candidate.spec, `file:${tarball}`);
+});
+
+test('validates required and invalid arguments', () => {
+  assert.throws(() => validateBenchOptions(parseBenchArgs([])), /Missing required --candidate/);
+  assert.throws(
+    () => validateBenchOptions(parseBenchArgs(['--candidate', 'latest', '--rounds', '0'])),
+    /Invalid --rounds/,
+  );
+  assert.throws(
+    () => validateBenchOptions(parseBenchArgs(['--candidate', 'latest', '--storage', 'disk'])),
+    /Invalid --storage/,
+  );
+  assert.throws(
+    () => validateBenchOptions(parseBenchArgs(['--candidate', 'latest', '--network', 'offline'])),
+    /Invalid --network/,
+  );
+  assert.throws(
+    () => validateBenchOptions(parseBenchArgs(['--candidate', 'latest', '--storage', 'memory', '--install-mode', 'warm'])),
+    /Warm install modes require --storage persistent/,
+  );
+  assert.doesNotThrow(() =>
+    validateBenchOptions(parseBenchArgs(['--candidate', 'latest', '--storage', 'memory', '--install-mode', 'cold'])),
+  );
+  assert.throws(() => parseBenchArgs(['--candidate']), /requires a value/);
+  assert.throws(() => parseBenchArgs(['--bogus', '1']), /Unknown argument/);
+});
