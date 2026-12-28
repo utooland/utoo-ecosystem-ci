@@ -239,17 +239,7 @@ async function runBrowserPass({
     const { devDoneMs, hmrStartMs, hmrDoneMs } = await runScenarioFlow(page, scenarioName);
     const totalMs = hmrDoneMs - tStart;
 
-    const { opfs, jsHeapUsedBytes, jsHeapTotalBytes } = await collectBrowserMetrics(page, cdp);
-    expect(pageErrors).toEqual([]);
-
-    if (installMode === 'warm' || installMode === 'warm-store') {
-      if (tgzUrls.length > 0) {
-        throw new Error(
-          `Expected 0 .tgz requests during "${installMode}" pass, got ${tgzUrls.length}: ${tgzUrls.slice(0, 5).join(', ')}`,
-        );
-      }
-    }
-
+    // Stop process telemetry before walking OPFS so `getFile()` reads don't bias CPU/memory/I/O totals.
     let telemetry = {};
     if (monitor) {
       const captured = await monitor.stop();
@@ -280,6 +270,17 @@ async function runBrowserPass({
           diskReadMiB: round2(totals.diskReadBytes / MIB),
           pageins: totals.pageins,
         };
+      }
+    }
+
+    const { opfs, jsHeapUsedBytes, jsHeapTotalBytes } = await collectBrowserMetrics(page, cdp);
+    expect(pageErrors).toEqual([]);
+
+    if (installMode === 'warm' || installMode === 'warm-store') {
+      if (tgzUrls.length > 0) {
+        throw new Error(
+          `Expected 0 .tgz requests during "${installMode}" pass, got ${tgzUrls.length}: ${tgzUrls.slice(0, 5).join(', ')}`,
+        );
       }
     }
 
@@ -332,6 +333,16 @@ async function runBrowserPass({
   }
 }
 
+export function planModeExecution(installModes) {
+  const needsWarm = installModes.some((mode) => mode !== 'cold');
+  const seedWarmProfile = needsWarm && installModes[0] !== 'cold';
+  const steps = installModes.map((mode) => ({
+    mode,
+    useSharedProfile: needsWarm && !(mode === 'cold' && seedWarmProfile),
+  }));
+  return { needsWarm, seedWarmProfile, steps };
+}
+
 async function runTargetModes({
   baseUrl,
   scenarioName,
@@ -344,17 +355,17 @@ async function runTargetModes({
   sampleMs,
   installTimeoutMs = 5 * 60_000,
 }) {
-  const needsWarm = installModes.some((mode) => mode !== 'cold');
+  const plan = planModeExecution(installModes);
   const sharedProfileDir =
-    storage === 'persistent' && needsWarm
+    storage === 'persistent' && plan.needsWarm
       ? fs.mkdtempSync(path.join(os.tmpdir(), 'utoo-web-bench-'))
       : null;
   const proxyOpt = buildProxyOption(proxy, proxyBypass);
   const results = {};
 
   try {
-    // Seed the profile with an unmeasured cold pass when only warm modes are requested.
-    if (needsWarm && !installModes.includes('cold')) {
+    // Seed the profile with an unmeasured cold pass when warm modes run before cold (or without cold).
+    if (plan.seedWarmProfile && sharedProfileDir) {
       await runBrowserPass({
         baseUrl,
         scenarioName,
@@ -371,7 +382,8 @@ async function runTargetModes({
       });
     }
 
-    for (const mode of installModes) {
+    for (const step of plan.steps) {
+      const { mode, useSharedProfile } = step;
       if (mode === 'warm-store' && sharedProfileDir) {
         await clearOpfsNodeModules(sharedProfileDir, baseUrl, proxyOpt);
       }
@@ -387,7 +399,7 @@ async function runTargetModes({
         proxyBypass,
         sampleMs,
         collectTelemetry: true,
-        sharedProfileDir,
+        sharedProfileDir: useSharedProfile ? sharedProfileDir : null,
         installTimeoutMs,
       });
 

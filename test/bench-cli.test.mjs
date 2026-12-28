@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { parseBenchArgs, runBenchCli, validateBenchOptions } from '../src/bench/cli.mjs';
+import { planModeExecution } from '../src/bench/runner.mjs';
 import { resolveInstallModes, resolveScenarios } from '../src/bench/scenarios.mjs';
 
 test('lists benchmark scenarios', async (context) => {
@@ -100,4 +101,34 @@ test('validates required and invalid arguments', () => {
   );
   assert.throws(() => parseBenchArgs(['--candidate']), /requires a value/);
   assert.throws(() => parseBenchArgs(['--bogus', '1']), /Unknown argument/);
+});
+
+test('plans warm-first mode execution with seeding and isolated cold runs', () => {
+  assert.deepEqual(planModeExecution(['cold']), {
+    needsWarm: false,
+    seedWarmProfile: false,
+    steps: [{ mode: 'cold', useSharedProfile: false }],
+  });
+  assert.deepEqual(planModeExecution(['cold', 'warm', 'warm-store']), {
+    needsWarm: true,
+    seedWarmProfile: false,
+    steps: [
+      { mode: 'cold', useSharedProfile: true },
+      { mode: 'warm', useSharedProfile: true },
+      { mode: 'warm-store', useSharedProfile: true },
+    ],
+  });
+  assert.deepEqual(planModeExecution(['warm', 'cold']), {
+    needsWarm: true,
+    seedWarmProfile: true,
+    steps: [
+      { mode: 'warm', useSharedProfile: true },
+      { mode: 'cold', useSharedProfile: false },
+    ],
+  });
+  assert.deepEqual(planModeExecution(['warm-store']), {
+    needsWarm: true,
+    seedWarmProfile: true,
+    steps: [{ mode: 'warm-store', useSharedProfile: true }],
+  });
 });
