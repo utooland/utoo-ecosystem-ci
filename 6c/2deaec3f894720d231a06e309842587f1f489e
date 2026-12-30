@@ -1,0 +1,52 @@
+README.md
+  s_a245c247774549::t_06cda642250625 203-249
+.gitignore
+  s_a245c247774549::t_f0340266a848cf 4
+package.json
+  s_a245c247774549::t_840fa49464dbfc 9
+src/bench/candidate.mjs
+  s_a245c247774549::t_3bd1994952ea2f 1-180
+src/bench/cli.mjs
+  s_a245c247774549::t_0642067b3a2f5a 1-192
+src/bench/monitors/darwin-rusage.py
+  s_a245c247774549::t_cfd8f733c3f057 1-237
+src/bench/report.mjs
+  s_a245c247774549::t_a12f68ba31e8d4 1-376
+src/bench/runner.mjs
+  s_a245c247774549::t_123f6af4ac2a2c 1-605
+src/bench/scenarios.mjs
+  s_a245c247774549::t_4b4d9a6bd95ac0 1-187
+src/bench/stats.mjs
+  s_a245c247774549::t_f9842abb00a7da 1-98
+src/bench/tarball-cache.mjs
+  s_a245c247774549::t_59056229a84e76 1-106
+src/bench/telemetry.mjs
+  s_a245c247774549::t_9035c2a966a1da 1-419
+test/bench-cli.test.mjs
+  s_a245c247774549::t_7f220b24151952 1-134
+test/bench-report.test.mjs
+  s_a245c247774549::t_922ae6bac3af9a 1-97
+test/bench-stats.test.mjs
+  s_a245c247774549::t_48dfee769becca 1-39
+test/bench-telemetry.test.mjs
+  s_a245c247774549::t_13ad0df60014cd 1-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "6c2deaec3f894720d231a06e309842587f1f489e",
+  "prompts": {},
+  "sessions": {
+    "s_a245c247774549": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c70d-32fe-75c3-95b0-09356c99d653",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "zoomdong <zoomdong@U-0K627Y2C-2335.local>"
+    }
+  },
+  "trace_turns": {
+    "t_06cda642250625": 2
+  }
+}
