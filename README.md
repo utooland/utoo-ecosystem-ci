@@ -200,6 +200,53 @@ over real postMessage calls. Neither measures natural idle timing. Blob URL
 checks measure reachability and revocation, with no heap-size claim. A fixed
 release still needs a fully passing run.
 
+## Web performance benchmark suite
+
+Use `ut bench:web` to run repeatable cold-start and resource A/B benchmarks
+against `@utoo/web` candidates (published versions, dist-tags, or local `.tgz`
+tarballs). Each measured run launches a fresh Chromium process with an isolated
+OPFS profile (`--storage persistent`, default) or incognito memory storage
+(`--storage memory`), caches `.tgz` downloads in memory after warmup
+(`--network cache`, default), samples process-tree CPU, memory, and disk I/O
+(`proc_pid_rusage` on macOS, `/proc` on Linux), and generates `results.json`,
+`summary.md`, and a standalone interactive `report.html`.
+
+Install modes (`--install-mode`, default `cold,warm`):
+
+- `cold`: Fresh empty OPFS profile (no `/stores`, no `node_modules`).
+- `warm`: Reopens the same OPFS profile in a fresh Chromium process (`/stores` and `node_modules` both intact; asserts `0` `.tgz` network requests).
+- `warm-store`: Removes `/utooweb-demo/node_modules` while keeping `/stores`, then reinstalls in a fresh Chromium process (asserts `0` `.tgz` network requests).
+- `all`: Runs `cold`, `warm`, and `warm-store` for each round.
+
+```bash
+# List benchmark scenarios
+ut bench:web -- --list
+
+# Preview an interleaved A/B plan without cloning or running browsers
+ut bench:web -- \
+  --suite all \
+  --install-mode all \
+  --baseline 1.5.18-beta.3 \
+  --candidate /path/to/utoo-web.tgz \
+  --rounds 10 \
+  --dry-run
+
+# Run 10 interleaved cold + warm + warm-store APFS runs with optional proxy bypass
+ut bench:web -- \
+  --suite utoo-repl,utoo-repl-evjs,utoo-repl-react-app \
+  --install-mode all \
+  --baseline 1.5.18-beta.3 \
+  --candidate /path/to/utoo-web.tgz \
+  --rounds 10 \
+  --storage persistent \
+  --network cache \
+  --proxy http://127.0.0.1:7890 \
+  --proxy-bypass '*.npmmirror.com,localhost,127.0.0.1'
+
+# Regenerate Markdown and HTML reports from an existing results.json
+ut bench:web -- --report-only bench-reports/<timestamp>/results.json --out /tmp/bench-report
+```
+
 ## Pack GitHub Actions
 
 The **Utoopack ecosystem CI** workflow supports four entry points:
