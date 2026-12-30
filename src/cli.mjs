@@ -79,6 +79,27 @@ function commandShape(item) {
   return Array.isArray(item) ? { command: item, env: {} } : item;
 }
 
+function containsPath(root, target) {
+  const relative = path.relative(root, target);
+  return !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith(`..${path.sep}`);
+}
+
+function assertOutsideFixtures(repoDir) {
+  const fixtures = fs.realpathSync.native(new URL('../fixtures', import.meta.url));
+  // Resolve aliases even when the disposable checkout hasn't been created yet.
+  let existing = path.dirname(path.resolve(repoDir));
+  while (!fs.existsSync(existing) && path.dirname(existing) !== existing) {
+    existing = path.dirname(existing);
+  }
+  // Cleanup can remove a link itself, while --keep can write through it.
+  const checkout = path.resolve(fs.realpathSync.native(existing), path.relative(existing, repoDir));
+  const targets = [checkout];
+  if (fs.existsSync(checkout)) targets.push(fs.realpathSync.native(checkout));
+  if (targets.some(target => containsPath(fixtures, target) || containsPath(target, fixtures))) {
+    throw new Error(`Choose a different --workspace. Checkout overlaps tracked fixtures: ${repoDir}`);
+  }
+}
+
 function assertNonEmptyDirectories(repoDir, directories) {
   for (const relative of directories) {
     const directory = path.join(repoDir, relative);
@@ -201,6 +222,7 @@ export async function run(options) {
   const ref = options.ref ?? suite.ref;
   const specs = candidateSpecs(suite, options);
   const repoDir = path.join(options.workspace, options.suite);
+  assertOutsideFixtures(repoDir);
 
   if (options.dryRun) {
     console.log(

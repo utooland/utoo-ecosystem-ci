@@ -96,6 +96,7 @@ ut ecosystem -- \
 ```
 
 Consumer checkouts are disposable and live under `workspace/`. Use `--keep` to reuse an existing checkout, `--ref <branch|tag|commit>` to test a consumer ref, or `--repo <owner/repo>` to test a fork.
+When using `--workspace`, keep the suite checkout separate from the repository's `fixtures/` tree. The CLI rejects overlapping paths even with `--keep` or `--dry-run`.
 
 The Umi suite also installs `@utoo/pack-cli`. Registry runs default its version or
 tag to `--pack`; local tarball runs require `--pack-cli` explicitly so the CLI
