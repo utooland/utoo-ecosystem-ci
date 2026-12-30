@@ -56,6 +56,30 @@ test('Web regressions select published candidates and keep the fixture local', a
   await assert.rejects(run({ ...options, web: 'candidate.tgz' }), /npm version or dist-tag/);
 });
 
+test('rejects disposable checkouts overlapping tracked fixtures before cleanup or copying', async context => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'utoo-workspace-'));
+  context.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const alias = path.join(tmp, 'alias');
+  fs.symlinkSync(path.resolve('fixtures'), alias, 'junction');
+  const plan = (workspace, ...flags) => run(parseArgs([
+    '--suite', 'web-regressions', '--web', 'latest', '--workspace', workspace, '--dry-run', ...flags,
+  ]));
+
+  await assert.rejects(plan('fixtures'), /--workspace.*fixtures/);
+  await assert.rejects(run(parseArgs([
+    '--suite', 'utoo-repl-evjs', '--web', 'latest', '--workspace', 'fixtures', '--dry-run',
+  ])), /--workspace.*fixtures/);
+  await assert.rejects(plan(alias, '--keep'), /--workspace.*fixtures/);
+  await assert.rejects(plan(path.join(alias, 'web-regressions', 'new')), /--workspace.*fixtures/);
+  const parent = path.join(tmp, 'parent');
+  fs.mkdirSync(parent);
+  fs.symlinkSync(path.resolve('.'), path.join(parent, 'web-regressions'), 'junction');
+  await assert.rejects(plan(parent, '--keep'), /--workspace.*fixtures/);
+
+  context.mock.method(console, 'log', () => {});
+  await plan('fixtures-copy');
+});
+
 test('rejects missing, mixed and local Web candidates before cloning', async () => {
   const web = { suite: 'utoo-repl', dryRun: true };
   await assert.rejects(run(web), /Missing required --web/);
