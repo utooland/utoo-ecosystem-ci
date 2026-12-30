@@ -355,7 +355,7 @@ function countersAt(samples, time) {
 }
 
 export function computePhaseStats(samples, startMs, endMs) {
-  const unavailable = { cpuMs: null, peakPhysMiB: null, logicalWritesMiB: null };
+  const unavailable = { cpuMs: null, peakCpuPct: null, peakPhysMiB: null, logicalWritesMiB: null };
   if (!samples?.length || !Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) {
     return unavailable;
   }
@@ -369,10 +369,17 @@ export function computePhaseStats(samples, startMs, endMs) {
   // Memory is a gauge. A short phase can have no observed peak.
   const inside = samples.filter(s => s.tEpochMs >= startMs && s.tEpochMs <= endMs);
   const peakMiB = key => round2(inside.reduce((max, s) => Math.max(max, s[key]), -Infinity) / MIB);
+  // cpuPct covers the interval ending at this sample. Its start must also be inside.
+  let peakCpuPct = null;
+  for (let i = 1; i < inside.length; i += 1) {
+    const rate = inside[i].cpuPct;
+    if (Number.isFinite(rate)) peakCpuPct = Math.max(peakCpuPct ?? 0, rate);
+  }
   return {
     cpuMs: round2(user + sys),
     cpuUserMs: round2(user),
     cpuSysMs: round2(sys),
+    peakCpuPct,
     peakPhysMiB: peakMiB('physFootprintBytes'),
     peakRssMiB: peakMiB('rssBytes'),
     logicalWritesMiB: round2(delta('logicalWritesBytes') / MIB),

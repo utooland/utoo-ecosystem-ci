@@ -70,3 +70,14 @@ test('adjacent short phases split cumulative counters without counting startup t
   assert.equal(computePhaseStats(samples, null, 250).cpuMs, null);
   assert.equal(computePhaseStats([], 100, 110).cpuMs, null);
 });
+
+test('peak CPU excludes intervals crossing navigation or HMR completion', () => {
+  const samples = [null, 900, 120, 180, 1100].map((cpuPct, i) => ({
+    tEpochMs: i * 250, cpuPct,
+  }));
+  // The two highest rates include setup or teardown work outside [100, 900].
+  assert.equal(computePhaseStats(samples, 100, 900).peakCpuPct, 180);
+  assert.equal(computePhaseStats(samples, 250, 500).peakCpuPct, 120);
+  assert.equal(computePhaseStats(samples, 300, 650).peakCpuPct, null);
+  assert.equal(computePhaseStats(samples, 0, 1000).peakCpuPct, 1100);
+});

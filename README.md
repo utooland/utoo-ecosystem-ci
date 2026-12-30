@@ -218,8 +218,9 @@ Omit `--keep` to recreate the disposable checkouts.
 
 On macOS, process sampling requires Python 3. CPU time and I/O are estimated
 from cumulative counters interpolated at the start and end of each phase.
-The total covers navigation through the HMR update. Memory peaks use samples
-inside the phase and are unavailable if no sample falls inside it. The
+The total covers navigation through the HMR update. CPU peaks use only full
+sampling intervals within that window. Memory peaks use samples inside the
+phase. Both are unavailable if there is no qualifying observation. The
 pre-install startup metric (`wasmInitMs` in JSON) includes navigation,
 Service Worker setup and project file synchronization.
 

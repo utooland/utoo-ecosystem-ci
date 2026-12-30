@@ -240,9 +240,6 @@ async function runBrowserPass({
         const total = computePhaseStats(samples, tStart, hmrDoneMs);
         const installPhase = computePhaseStats(samples, tInstBeg, tInstEnd);
         const devPhase = computePhaseStats(samples, tDevClick, devDoneMs);
-        const cpuPcts = samples
-          .filter((s, i) => s.tEpochMs > tStart && samples[i - 1]?.tEpochMs < hmrDoneMs)
-          .map(s => s.cpuPct).filter(Number.isFinite);
         telemetry = {
           seenPidCount: totals.seenPidCount,
           sampleCount: totals.sampleCount,
@@ -250,7 +247,7 @@ async function runBrowserPass({
           cpuSysMs: total.cpuSysMs,
           cpuTotalMs: total.cpuMs,
           avgCpuPct: totalMs > 0 && total.cpuMs !== null ? round2((total.cpuMs / totalMs) * 100) : null,
-          peakCpuPct: cpuPcts.length ? round2(Math.max(...cpuPcts)) : null,
+          peakCpuPct: total.peakCpuPct,
           installCpuMs: installPhase.cpuMs,
           devBuildCpuMs: devPhase.cpuMs,
           peakPhysFootprintMiB: total.peakPhysMiB,
