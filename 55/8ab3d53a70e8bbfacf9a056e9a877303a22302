@@ -1,0 +1,30 @@
+test/cli.test.mjs
+  s_a245c247774549::t_715ed6d7c950f3 69-71
+  s_a245c247774549::t_fd70089f6c5988 59-68,72-82
+README.md
+  s_a245c247774549::t_a28ac36ef61db5 99
+src/cli.mjs
+  s_a245c247774549::t_715ed6d7c950f3 90,94-98
+  s_a245c247774549::t_a28ac36ef61db5 82-89,91-93,99-102,225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "558ab3d53a70e8bbfacf9a056e9a877303a22302",
+  "prompts": {},
+  "sessions": {
+    "s_a245c247774549": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c70d-32fe-75c3-95b0-09356c99d653",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "zoomdong <32598811+fireairforce@users.noreply.github.com>"
+    }
+  },
+  "trace_turns": {
+    "t_715ed6d7c950f3": 2,
+    "t_a28ac36ef61db5": 2,
+    "t_fd70089f6c5988": 2
+  }
+}
