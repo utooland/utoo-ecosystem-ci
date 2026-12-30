@@ -104,8 +104,8 @@ function startLinuxMonitor(rootPid, sampleMs) {
   let stopped = false;
 
   function sample() {
-    const nowMs = Date.now();
     const pids = getLinuxDescendants(rootPid);
+    const nowMs = Date.now();
     let livePhys = 0;
     let liveRss = 0;
     let liveCount = 0;
@@ -236,14 +236,19 @@ function startLinuxMonitor(rootPid, sampleMs) {
   };
 }
 
-function startDarwinMonitor(rootPid, sampleMs) {
+async function startDarwinMonitor(rootPid, sampleMs) {
   const child = spawn('python3', [DARWIN_MONITOR_PY, String(rootPid), String(sampleMs)], {
     stdio: ['pipe', 'pipe', 'pipe'],
   });
+  const ready = Promise.withResolvers();
   let stdout = '';
   let stderr = '';
   child.stdout.on('data', (chunk) => {
     stdout += chunk.toString();
+    if (stdout.startsWith('READY\n')) {
+      stdout = stdout.slice('READY\n'.length);
+      ready.resolve();
+    }
   });
   child.stderr.on('data', (chunk) => {
     stderr += chunk.toString();
@@ -251,9 +256,9 @@ function startDarwinMonitor(rootPid, sampleMs) {
 
   const done = new Promise((resolve, reject) => {
     child.once('error', reject);
-    child.once('exit', (code) => {
+    child.once('close', (code, signal) => {
       if (code !== 0) {
-        reject(new Error(`darwin-rusage.py exited ${code}: ${stderr}`));
+        reject(new Error(`darwin-rusage.py exited ${signal ?? code}: ${stderr}`));
         return;
       }
       try {
@@ -264,28 +269,26 @@ function startDarwinMonitor(rootPid, sampleMs) {
     });
   });
 
+  // The first sample must precede navigation. Observe failures immediately,
+  // even when a failed browser pass later cancels the sampler instead of stopping it.
+  await Promise.race([
+    ready.promise,
+    done.then(() => { throw new Error('Darwin sampler exited before its first sample'); }),
+  ]);
   return {
     platform: 'darwin',
-    async stop() {
-      if (child.exitCode === null) {
-        try {
-          child.stdin.write('STOP\n');
-          child.stdin.end();
-        } catch {}
-      }
+    stop() {
+      child.stdin.end();
       return done;
     },
-    kill() {
-      if (child.exitCode === null) {
-        try {
-          child.kill('SIGKILL');
-        } catch {}
-      }
+    async kill() {
+      if (child.exitCode === null) child.kill('SIGKILL');
+      await done.catch(() => {});
     },
   };
 }
 
-export function startProcessMonitor(rootPid, sampleMs = 250, platform = process.platform) {
+export async function startProcessMonitor(rootPid, sampleMs = 250, platform = process.platform) {
   if (platform === 'darwin') return startDarwinMonitor(rootPid, sampleMs);
   if (platform === 'linux') return startLinuxMonitor(rootPid, sampleMs);
   return {
@@ -339,42 +342,65 @@ export async function measureDirMiB(dirPath) {
   }
 }
 
-export function sampleAtOrBefore(samples, targetMs) {
-  let chosen = samples[0];
-  for (const sample of samples) {
-    if (sample.tEpochMs <= targetMs) chosen = sample;
-    else break;
-  }
-  return chosen;
-}
-
-export function sampleAtOrAfter(samples, targetMs) {
-  for (const sample of samples) {
-    if (sample.tEpochMs >= targetMs) return sample;
-  }
-  return samples[samples.length - 1];
+// Linear interpolation gives adjacent phases one shared boundary, even when
+// both endpoints fall inside the same sampling interval.
+function countersAt(samples, time) {
+  const index = samples.findIndex(sample => sample.tEpochMs >= time);
+  if (index < 0 || time < samples[0].tEpochMs) return null;
+  const after = samples[index];
+  if (after.tEpochMs === time) return key => after[key];
+  const before = samples[index - 1];
+  const fraction = (time - before.tEpochMs) / (after.tEpochMs - before.tEpochMs);
+  return key => before[key] + fraction * (after[key] - before[key]);
 }
 
 export function computePhaseStats(samples, startMs, endMs) {
-  if (!samples?.length || startMs === null || startMs === undefined || endMs === null || endMs === undefined) {
-    return { cpuMs: null, peakPhysMiB: null, logicalWritesMiB: null };
+  const unavailable = { cpuMs: null, peakCpuPct: null, peakPhysMiB: null, logicalWritesMiB: null };
+  if (!samples?.length || !Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) {
+    return unavailable;
   }
-  const s0 = sampleAtOrBefore(samples, startMs);
-  const s1 = sampleAtOrAfter(samples, endMs);
-  const windowSamples = samples.filter(
-    (s) => s.tEpochMs >= s0.tEpochMs && s.tEpochMs <= s1.tEpochMs,
-  );
-  const peakPhys = Math.max(...windowSamples.map((s) => s.physFootprintBytes));
-  const cpu0 = s0.cpuUserMs + s0.cpuSysMs;
-  const cpu1 = s1.cpuUserMs + s1.cpuSysMs;
+  const start = countersAt(samples, startMs);
+  const end = countersAt(samples, endMs);
+  if (!start || !end) return unavailable;
+  const delta = key => Math.max(0, end(key) - start(key));
+  const user = delta('cpuUserMs');
+  const sys = delta('cpuSysMs');
+  const pageins = delta('pageins');
+  // Memory is a gauge. A short phase can have no observed peak.
+  const inside = samples.filter(s => s.tEpochMs >= startMs && s.tEpochMs <= endMs);
+  const peakMiB = key => round2(inside.reduce((max, s) => Math.max(max, s[key]), -Infinity) / MIB);
+  // cpuPct covers the interval ending at this sample. Its start must also be inside.
+  let peakCpuPct = null;
+  for (let i = 1; i < inside.length; i += 1) {
+    const rate = inside[i].cpuPct;
+    if (Number.isFinite(rate)) peakCpuPct = Math.max(peakCpuPct ?? 0, rate);
+  }
   return {
-    cpuMs: round2(Math.max(0, cpu1 - cpu0)),
-    peakPhysMiB: round2(peakPhys / MIB),
-    logicalWritesMiB: round2(Math.max(0, s1.logicalWritesBytes - s0.logicalWritesBytes) / MIB),
+    cpuMs: round2(user + sys),
+    cpuUserMs: round2(user),
+    cpuSysMs: round2(sys),
+    peakCpuPct,
+    peakPhysMiB: peakMiB('physFootprintBytes'),
+    peakRssMiB: peakMiB('rssBytes'),
+    logicalWritesMiB: round2(delta('logicalWritesBytes') / MIB),
+    diskReadMiB: round2(delta('diskReadBytes') / MIB),
+    diskWriteMiB: round2(delta('diskWriteBytes') / MIB),
+    pageins: Number.isFinite(pageins) ? Math.round(pageins) : null,
   };
 }
 
 export async function collectBrowserMetrics(page, cdp) {
+  // Walking OPFS allocates browser objects, especially on loose-file installs.
+  let jsHeapUsedBytes = null;
+  let jsHeapTotalBytes = null;
+  try {
+    const { metrics } = await cdp.send('Performance.getMetrics');
+    for (const metric of metrics) {
+      if (metric.name === 'JSHeapUsedSize') jsHeapUsedBytes = metric.value;
+      if (metric.name === 'JSHeapTotalSize') jsHeapTotalBytes = metric.value;
+    }
+  } catch {}
+
   const opfs = await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
     let files = 0;
@@ -404,16 +430,6 @@ export async function collectBrowserMetrics(page, cdp) {
     } catch {}
     return { files, dirs, totalBytes, packFiles, tgzFiles, estimate };
   });
-
-  let jsHeapUsedBytes = 0;
-  let jsHeapTotalBytes = 0;
-  try {
-    const { metrics } = await cdp.send('Performance.getMetrics');
-    for (const metric of metrics) {
-      if (metric.name === 'JSHeapUsedSize') jsHeapUsedBytes = metric.value;
-      if (metric.name === 'JSHeapTotalSize') jsHeapTotalBytes = metric.value;
-    }
-  } catch {}
 
   return { opfs, jsHeapUsedBytes, jsHeapTotalBytes };
 }

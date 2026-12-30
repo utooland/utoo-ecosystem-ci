@@ -33,7 +33,51 @@ test('slices phase stats from process-tree samples', () => {
     { tEpochMs: 1500, cpuUserMs: 400, cpuSysMs: 150, physFootprintBytes: 350 * 1024 * 1024, logicalWritesBytes: 110 * 1024 * 1024 },
   ];
   const phase = computePhaseStats(samples, 1050, 1480);
-  assert.equal(phase.cpuMs, 400);
+  assert.equal(phase.cpuMs, 344);
   assert.equal(phase.peakPhysMiB, 500);
-  assert.equal(phase.logicalWritesMiB, 100);
+  assert.equal(phase.logicalWritesMiB, 86);
+});
+
+test('adjacent short phases split cumulative counters without counting startup twice', () => {
+  const samples = [0, 250, 500].map(t => ({
+    tEpochMs: t,
+    cpuUserMs: 2000 + t * 0.8,
+    cpuSysMs: 400 + t * 0.2,
+    logicalWritesBytes: (500 + t) * 1024 * 1024,
+    diskReadBytes: (50 + t * 2) * 1024 * 1024,
+    diskWriteBytes: (70 + t * 3) * 1024 * 1024,
+    physFootprintBytes: (t === 250 ? 100 : 500) * 1024 * 1024,
+    rssBytes: (t === 250 ? 200 : 800) * 1024 * 1024,
+    pageins: 100 + t,
+  }));
+  const install = computePhaseStats(samples, 100, 110);
+  const dev = computePhaseStats(samples, 110, 300);
+  const total = computePhaseStats(samples, 100, 300);
+  assert.equal(install.cpuMs, 10);
+  assert.equal(install.logicalWritesMiB, 10);
+  assert.equal(install.peakPhysMiB, null);
+  assert.equal(dev.cpuMs, 190);
+  assert.equal(dev.logicalWritesMiB, 190);
+  assert.equal(total.cpuMs, install.cpuMs + dev.cpuMs);
+  assert.equal(total.cpuUserMs, 160);
+  assert.equal(total.cpuSysMs, 40);
+  assert.equal(total.diskReadMiB, 400);
+  assert.equal(total.diskWriteMiB, 600);
+  assert.equal(total.peakPhysMiB, 100);
+  assert.equal(total.peakRssMiB, 200);
+  assert.equal(total.pageins, 200);
+  assert.equal(computePhaseStats(samples, 250, 250).cpuMs, 0);
+  assert.equal(computePhaseStats(samples, null, 250).cpuMs, null);
+  assert.equal(computePhaseStats([], 100, 110).cpuMs, null);
+});
+
+test('peak CPU excludes intervals crossing navigation or HMR completion', () => {
+  const samples = [null, 900, 120, 180, 1100].map((cpuPct, i) => ({
+    tEpochMs: i * 250, cpuPct,
+  }));
+  // The two highest rates include setup or teardown work outside [100, 900].
+  assert.equal(computePhaseStats(samples, 100, 900).peakCpuPct, 180);
+  assert.equal(computePhaseStats(samples, 250, 500).peakCpuPct, 120);
+  assert.equal(computePhaseStats(samples, 300, 650).peakCpuPct, null);
+  assert.equal(computePhaseStats(samples, 0, 1000).peakCpuPct, 1100);
 });

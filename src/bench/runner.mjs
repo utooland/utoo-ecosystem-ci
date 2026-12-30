@@ -5,10 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { chromium, expect } from '@playwright/test';
-import { buildScenario, prepareCheckout } from './candidate.mjs';
+import { buildScenario, checkoutRepl, prepareCheckout, resolveReplCommit } from './candidate.mjs';
 import { runScenarioFlow } from './scenarios.mjs';
 import { compareSummaries, round2, summarizeRuns } from './stats.mjs';
-import { createTarballCache } from './tarball-cache.mjs';
+import { createTarballCache, isTarballUrl } from './tarball-cache.mjs';
 import {
   MIB,
   collectBrowserMetrics,
@@ -166,20 +166,16 @@ async function runBrowserPass({
 
     if (collectTelemetry && process.platform !== 'win32') {
       const rootPid = await findBrowserRootPid(runTag);
-      monitor = startProcessMonitor(rootPid, sampleMs);
+      monitor = await startProcessMonitor(rootPid, sampleMs);
     }
 
     const cacheStats = { hits: 0, misses: 0 };
     const tgzUrls = [];
+    context.on('request', request => {
+      if (isTarballUrl(request.url())) tgzUrls.push(request.url());
+    });
     if (network === 'cache' && tarballCache) {
-      await context.route('**/*.tgz', async (route) => {
-        const url = route.request().url();
-        tgzUrls.push(url);
-        const { response, hit } = await tarballCache.get(url);
-        if (hit) cacheStats.hits += 1;
-        else cacheStats.misses += 1;
-        await route.fulfill(response);
-      });
+      await tarballCache.installRoute(context, cacheStats);
     }
 
     const page = context.pages()[0] ?? (await context.newPage());
@@ -200,11 +196,6 @@ async function runBrowserPass({
     let tInstallDone = null;
     let monacoSyncMs = null;
 
-    if (network !== 'cache') {
-      page.on('request', (req) => {
-        if (req.url().endsWith('.tgz')) tgzUrls.push(req.url());
-      });
-    }
     page.on('pageerror', (err) => pageErrors.push(err.message));
     page.on('console', (msg) => {
       const text = msg.text();
@@ -246,29 +237,29 @@ async function runBrowserPass({
       monitor = null;
       if (captured?.totals) {
         const { totals, samples } = captured;
+        const total = computePhaseStats(samples, tStart, hmrDoneMs);
         const installPhase = computePhaseStats(samples, tInstBeg, tInstEnd);
         const devPhase = computePhaseStats(samples, tDevClick, devDoneMs);
-        const cpuPcts = samples.map((s) => s.cpuPct).filter((v) => typeof v === 'number');
         telemetry = {
           seenPidCount: totals.seenPidCount,
           sampleCount: totals.sampleCount,
-          cpuUserMs: round2(totals.cpuUserMs),
-          cpuSysMs: round2(totals.cpuSysMs),
-          cpuTotalMs: round2(totals.cpuTotalMs),
-          avgCpuPct: totalMs > 0 ? round2((totals.cpuTotalMs / totalMs) * 100) : null,
-          peakCpuPct: cpuPcts.length ? round2(Math.max(...cpuPcts)) : null,
+          cpuUserMs: total.cpuUserMs,
+          cpuSysMs: total.cpuSysMs,
+          cpuTotalMs: total.cpuMs,
+          avgCpuPct: totalMs > 0 && total.cpuMs !== null ? round2((total.cpuMs / totalMs) * 100) : null,
+          peakCpuPct: total.peakCpuPct,
           installCpuMs: installPhase.cpuMs,
           devBuildCpuMs: devPhase.cpuMs,
-          peakPhysFootprintMiB: round2(totals.peakPhysFootprintBytes / MIB),
+          peakPhysFootprintMiB: total.peakPhysMiB,
           installPeakPhysMiB: installPhase.peakPhysMiB,
           devBuildPeakPhysMiB: devPhase.peakPhysMiB,
-          peakRssMiB: round2(totals.peakRssBytes / MIB),
-          logicalWritesMiB: round2(totals.logicalWritesBytes / MIB),
+          peakRssMiB: total.peakRssMiB,
+          logicalWritesMiB: total.logicalWritesMiB,
           installLogicalWritesMiB: installPhase.logicalWritesMiB,
           devBuildLogicalWritesMiB: devPhase.logicalWritesMiB,
-          diskWriteMiB: round2(totals.diskWriteBytes / MIB),
-          diskReadMiB: round2(totals.diskReadBytes / MIB),
-          pageins: totals.pageins,
+          diskWriteMiB: total.diskWriteMiB,
+          diskReadMiB: total.diskReadMiB,
+          pageins: total.pageins,
         };
       }
     }
@@ -302,8 +293,8 @@ async function runBrowserPass({
       monacoSyncMs,
       hmrMs: hmrDoneMs - hmrStartMs,
       totalMs,
-      jsHeapUsedMiB: round2(jsHeapUsedBytes / MIB),
-      jsHeapTotalMiB: round2(jsHeapTotalBytes / MIB),
+      jsHeapUsedMiB: jsHeapUsedBytes === null ? null : round2(jsHeapUsedBytes / MIB),
+      jsHeapTotalMiB: jsHeapTotalBytes === null ? null : round2(jsHeapTotalBytes / MIB),
       opfsFiles: opfs.files,
       opfsDirs: opfs.dirs,
       opfsBytesMiB: round2(opfs.totalBytes / MIB),
@@ -316,7 +307,7 @@ async function runBrowserPass({
       ...telemetry,
     };
   } finally {
-    if (monitor) monitor.kill();
+    if (monitor) await monitor.kill();
     if (context) {
       try {
         await context.close();
@@ -347,6 +338,7 @@ async function runTargetModes({
   baseUrl,
   scenarioName,
   installModes,
+  onRun,
   storage,
   network,
   tarballCache,
@@ -361,7 +353,6 @@ async function runTargetModes({
       ? fs.mkdtempSync(path.join(os.tmpdir(), 'utoo-web-bench-'))
       : null;
   const proxyOpt = buildProxyOption(proxy, proxyBypass);
-  const results = {};
 
   try {
     // Seed the profile with an unmeasured cold pass when warm modes run before cold (or without cold).
@@ -406,10 +397,8 @@ async function runTargetModes({
       if (mode === 'cold' && tarballCache) {
         expect(run.cacheStats.misses).toBe(0);
       }
-      results[mode] = run;
+      onRun(mode, run);
     }
-
-    return results;
   } finally {
     if (sharedProfileDir) {
       fs.rmSync(sharedProfileDir, { recursive: true, force: true });
@@ -423,9 +412,9 @@ function flushJson(filePath, data) {
 }
 
 function formatRunLine(suite, mode, round, totalRounds, label, run) {
-  const cpu = run.cpuTotalMs !== undefined ? `${run.cpuTotalMs}ms` : 'n/a';
-  const phys = run.peakPhysFootprintMiB !== undefined ? `${run.peakPhysFootprintMiB}MiB` : 'n/a';
-  const logW = run.logicalWritesMiB !== undefined ? `${run.logicalWritesMiB}MiB` : 'n/a';
+  const cpu = Number.isFinite(run.cpuTotalMs) ? `${run.cpuTotalMs}ms` : 'n/a';
+  const phys = Number.isFinite(run.peakPhysFootprintMiB) ? `${run.peakPhysFootprintMiB}MiB` : 'n/a';
+  const logW = Number.isFinite(run.logicalWritesMiB) ? `${run.logicalWritesMiB}MiB` : 'n/a';
   const disk = run.profileDiskMiB !== null ? `${run.profileDiskMiB}MiB` : 'n/a';
   return (
     `[${suite}][${mode}] R${round}/${totalRounds} ${label}: inst=${run.installMs}ms dev=${run.devBuildMs}ms ` +
@@ -438,26 +427,22 @@ export async function runBenchmark(options) {
   const installModes = options.installModes ?? ['cold', 'warm'];
   const installTimeoutMs = options.installTimeoutMs ?? 5 * 60_000;
   const resultsPath = path.join(options.outDir, 'results.json');
-  const workspace = options.workspace;
-
-  const candidateMeta = await prepareCheckout({
-    checkoutDir: path.join(workspace, 'candidate'),
-    candidate: options.candidate,
-    repository: options.repository,
-    ref: options.ref,
-    gitReference: options.gitReference,
-    keep: options.keep,
-  });
-
+  const replCommit = await resolveReplCommit(options.repository, options.ref);
+  const candidateDir = path.join(options.workspace, 'candidate');
+  const baselineDir = path.join(options.workspace, 'baseline');
+  // Check both revisions before patching either manifest or installing packages.
+  for (const checkoutDir of options.baseline ? [candidateDir, baselineDir] : [candidateDir]) {
+    await checkoutRepl({
+      checkoutDir,
+      commit: replCommit,
+      repository: options.repository,
+      gitReference: options.gitReference,
+      keep: options.keep,
+    });
+  }
+  const candidateMeta = await prepareCheckout({ checkoutDir: candidateDir, candidate: options.candidate });
   const baselineMeta = options.baseline
-    ? await prepareCheckout({
-        checkoutDir: path.join(workspace, 'baseline'),
-        candidate: options.baseline,
-        repository: options.repository,
-        ref: options.ref,
-        gitReference: options.gitReference,
-        keep: options.keep,
-      })
+    ? await prepareCheckout({ checkoutDir: baselineDir, candidate: options.baseline })
     : null;
 
   const report = {
@@ -472,6 +457,7 @@ export async function runBenchmark(options) {
       osRelease: os.release(),
     },
     config: {
+      replCommit,
       suites: options.suites,
       installModes,
       rounds: options.rounds,
@@ -549,10 +535,13 @@ export async function runBenchmark(options) {
       };
       report.suites[suiteName] = suiteResult;
 
+      const targets = baseUrl
+        ? [['baseline', baseUrl], ['candidate', candUrl]]
+        : [['candidate', candUrl]];
       for (let round = 1; round <= options.rounds; round += 1) {
-        if (baseUrl) {
-          const baseRuns = await runTargetModes({
-            baseUrl,
+        for (const [role, url] of targets) {
+          await runTargetModes({
+            baseUrl: url,
             scenarioName: suiteName,
             installModes,
             storage: options.storage,
@@ -562,39 +551,20 @@ export async function runBenchmark(options) {
             proxyBypass: options.proxyBypass,
             sampleMs: options.sampleMs,
             installTimeoutMs,
+            onRun(mode, run) {
+              // Preserve completed samples even if the next mode or target fails.
+              const data = modes[mode];
+              data[role].push(run);
+              data[`${role}Summary`] = summarizeRuns(data[role]);
+              if (baseUrl && data.candidate.length === options.rounds) {
+                data.comparison = compareSummaries(data.baselineSummary, data.candidateSummary);
+              }
+              flushJson(resultsPath, report);
+              const label = role === 'baseline' ? 'BASE' : 'CAND';
+              console.log(formatRunLine(suiteName, mode, round, options.rounds, label, run));
+            },
           });
-          for (const mode of installModes) {
-            modes[mode].baseline.push(baseRuns[mode]);
-            console.log(formatRunLine(suiteName, mode, round, options.rounds, 'BASE', baseRuns[mode]));
-          }
         }
-
-        const candRuns = await runTargetModes({
-          baseUrl: candUrl,
-          scenarioName: suiteName,
-          installModes,
-          storage: options.storage,
-          network: options.network,
-          tarballCache,
-          proxy: options.proxy,
-          proxyBypass: options.proxyBypass,
-          sampleMs: options.sampleMs,
-          installTimeoutMs,
-        });
-        for (const mode of installModes) {
-          modes[mode].candidate.push(candRuns[mode]);
-          console.log(formatRunLine(suiteName, mode, round, options.rounds, 'CAND', candRuns[mode]));
-          modes[mode].baselineSummary = modes[mode].baseline.length
-            ? summarizeRuns(modes[mode].baseline)
-            : null;
-          modes[mode].candidateSummary = summarizeRuns(modes[mode].candidate);
-          modes[mode].comparison = compareSummaries(
-            modes[mode].baselineSummary,
-            modes[mode].candidateSummary,
-          );
-        }
-
-        flushJson(resultsPath, report);
       }
     } finally {
       await Promise.all([stopServer(candProc), stopServer(baseProc)]);

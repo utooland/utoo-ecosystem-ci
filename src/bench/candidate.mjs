@@ -95,11 +95,29 @@ export function inspectFileDigest(filePath) {
   return { bytes: bytes.length, sha256 };
 }
 
-export async function prepareCheckout({
+export async function resolveReplCommit(repository, ref = DEFAULT_REF) {
+  if (/^[0-9a-f]{40}$/i.test(ref)) return ref.toLowerCase();
+  const refs = ref === 'HEAD' || ref.startsWith('refs/')
+    ? [ref]
+    : [`refs/heads/${ref}`, `refs/tags/${ref}`];
+  // Annotated tags advertise both the tag object and its peeled commit.
+  const names = refs.flatMap(name => name.startsWith('refs/tags/') ? [`${name}^{}`, name] : [name]);
+  const { stdout } = await execFileAsync('git', [
+    'ls-remote', '--', normalizeRepositoryUrl(repository), ...names,
+  ]);
+  const revisions = new Map(stdout.trim().split('\n').map(line => {
+    const [sha, name] = line.split('\t');
+    return [name, sha];
+  }));
+  const commit = names.map(name => revisions.get(name)).find(Boolean);
+  if (!commit) throw new Error(`Could not resolve REPL ref: ${ref}`);
+  return commit;
+}
+
+export async function checkoutRepl({
   checkoutDir,
-  candidate,
-  repository = DEFAULT_REPOSITORY,
-  ref = DEFAULT_REF,
+  repository,
+  commit,
   gitReference,
   keep = false,
 }) {
@@ -109,14 +127,26 @@ export async function prepareCheckout({
   }
   if (!fs.existsSync(checkoutDir)) {
     const repoUrl = normalizeRepositoryUrl(repository);
-    const args = ['clone'];
+    const args = ['clone', '--no-checkout'];
     if (gitReference) {
       args.push('--reference', path.resolve(gitReference));
     }
-    args.push('--branch', ref, repoUrl, checkoutDir);
+    args.push('--', repoUrl, checkoutDir);
     await runCommand(['git', ...args], { cwd: path.dirname(checkoutDir) });
+    await runCommand(['git', 'checkout', '--detach', commit], { cwd: checkoutDir });
   }
 
+  // Never pick up the parent harness's HEAD from a non-checkout directory.
+  if (!fs.existsSync(path.join(checkoutDir, '.git'))) {
+    throw new Error(`Expected a REPL checkout at ${checkoutDir}. Retry without --keep.`);
+  }
+  const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: checkoutDir });
+  if (stdout.trim() !== commit) {
+    throw new Error(`Expected REPL commit ${commit} at ${checkoutDir}, found ${stdout.trim()}. Retry without --keep.`);
+  }
+}
+
+export async function prepareCheckout({ checkoutDir, candidate }) {
   const manifestPath = path.join(checkoutDir, 'package.json');
   const pkg = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   if (!pkg.dependencies?.['@utoo/web']) {

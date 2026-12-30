@@ -212,6 +212,23 @@ OPFS profile (`--storage persistent`, default) or incognito memory storage
 (`proc_pid_rusage` on macOS, `/proc` on Linux), and generates `results.json`,
 `summary.md`, and a standalone interactive `report.html`.
 
+The runner resolves the REPL branch, tag or full commit SHA once and uses the
+same commit for both targets. The reports record that SHA. With `--keep`, a
+checkout at another commit stops the run before either manifest is patched.
+Omit `--keep` to recreate the disposable checkouts.
+
+On macOS, process sampling requires Python 3. CPU time and I/O are estimated
+from cumulative counters interpolated at the start and end of each phase.
+The total covers navigation through the HMR update. CPU peaks use only full
+sampling intervals within that window. Memory peaks use samples inside the
+phase. Both are unavailable if there is no qualifying observation. The
+pre-install startup metric (`wasmInitMs` in JSON) includes navigation,
+Service Worker setup and project file synchronization.
+
+The runner saves each completed pass in `results.json`. If a run stops early,
+`--report-only` still writes both reports with the recorded sample counts,
+marks them `INCOMPLETE`, omits speedups and returns a nonzero exit code.
+
 Install modes (`--install-mode`, default `cold,warm`):
 
 - `cold`: Fresh empty OPFS profile (no `/stores`, no `node_modules`).

@@ -1,5 +1,5 @@
 const KEY_METRICS = [
-  { key: 'wasmInitMs', label: 'WASM Init', unit: 'ms', group: 'Timing', lowerIsBetter: true },
+  { key: 'wasmInitMs', label: 'Pre-install startup', unit: 'ms', group: 'Timing', lowerIsBetter: true },
   { key: 'installMs', label: 'Install', unit: 'ms', group: 'Timing', lowerIsBetter: true },
   { key: 'devBuildMs', label: 'Dev First Build', unit: 'ms', group: 'Timing', lowerIsBetter: true },
   { key: 'monacoSyncMs', label: 'Monaco Type Sync', unit: 'ms', group: 'Timing', lowerIsBetter: true },
@@ -44,22 +44,38 @@ export function escapeHtml(value) {
     .replaceAll("'", '&#39;');
 }
 
-function normalizeSuiteModes(suite) {
-  if (suite?.modes && typeof suite.modes === 'object') {
-    return Object.entries(suite.modes);
+export function reportProgress(report) {
+  const { config } = report;
+  const isAb = config.mode === 'ab' && Boolean(report.targets.baseline);
+  const names = config.suites ?? Object.keys(report.suites);
+  const installModes = config.installModes ?? ['cold'];
+  let completed = 0;
+  let complete = names.length > 0 && installModes.length > 0 && config.rounds > 0;
+  // Iterate over the plan so a failure before a suite starts is visible too.
+  const suites = names.map(name => {
+    const suite = report.suites[name] ?? {};
+    const modes = installModes.map(mode => {
+      // Version 1 stored cold runs directly on the suite.
+      const data = suite.modes?.[mode] ?? (!suite.modes && mode === 'cold' ? suite : {});
+      const base = data.baseline?.length ?? 0;
+      const cand = data.candidate?.length ?? 0;
+      const done = isAb ? Math.min(base, cand) : cand;
+      completed += isAb ? base + cand : cand;
+      if (cand !== config.rounds || (isAb && base !== config.rounds)) complete = false;
+      const counts = isAb ? `Baseline n=${base} · Candidate n=${cand}` : `Candidate n=${cand}`;
+      return [mode, { ...data, progress: `Rounds ${done}/${config.rounds} · ${counts}` }];
+    });
+    return { suite: name, tarballsCached: suite.tarballsCached, modes };
+  });
+  // Older checkpoints may already contain speedups from a partial round.
+  if (!complete) {
+    for (const suite of suites) {
+      for (const [, data] of suite.modes) data.comparison = null;
+    }
   }
-  return [
-    [
-      'cold',
-      {
-        baseline: suite.baseline ?? [],
-        candidate: suite.candidate ?? [],
-        baselineSummary: suite.baselineSummary ?? null,
-        candidateSummary: suite.candidateSummary ?? null,
-        comparison: suite.comparison ?? null,
-      },
-    ],
-  ];
+  const planned = names.length * installModes.length * config.rounds * (isAb ? 2 : 1);
+  const status = `${complete ? 'Complete' : 'INCOMPLETE'} · ${completed}/${planned} samples recorded`;
+  return { isAb, suites, complete, status };
 }
 
 function fmtNum(value, unit = '') {
@@ -90,14 +106,15 @@ function formatOverviewCell(modeData, meta, isAb) {
 }
 
 export function renderMarkdown(report) {
-  const isAb = report.config.mode === 'ab' && Boolean(report.targets.baseline);
+  const { isAb, suites, status } = reportProgress(report);
   const modesLabel = report.config.installModes?.join(', ') ?? 'cold';
   const lines = [];
   lines.push('# @utoo/web Performance Benchmark Report');
   lines.push('');
   lines.push(`- **Generated**: ${report.createdAt}`);
   lines.push(`- **Mode**: ${isAb ? 'A/B (interleaved)' : 'Single target'} | **Install Modes**: \`${modesLabel}\``);
-  lines.push(`- **Rounds**: ${report.config.rounds} runs per suite/mode/target`);
+  lines.push(`- **${status}**`);
+  if (report.config.replCommit) lines.push(`- REPL commit \`${report.config.replCommit}\``);
   lines.push(`- **Storage**: \`${report.config.storage}\` | **Network**: \`${report.config.network}\``);
   lines.push(`- **Host**: ${report.environment.platform}/${report.environment.arch} (${report.environment.cpus} CPUs, ${report.environment.totalMemGiB} GiB RAM, Node ${report.environment.node})`);
   lines.push('');
@@ -116,21 +133,23 @@ export function renderMarkdown(report) {
 
   lines.push('## Overview');
   lines.push('');
-  lines.push(`| Suite | Mode | ${OVERVIEW_KEYS.map((m) => m.label).join(' | ')} |`);
-  lines.push(`| --- | --- | ${OVERVIEW_KEYS.map(() => '---:').join(' | ')} |`);
-  for (const suite of Object.values(report.suites)) {
-    for (const [modeName, modeData] of normalizeSuiteModes(suite)) {
+  lines.push(`| Suite | Mode | Samples | ${OVERVIEW_KEYS.map((m) => m.label).join(' | ')} |`);
+  lines.push(`| --- | --- | --- | ${OVERVIEW_KEYS.map(() => '---:').join(' | ')} |`);
+  for (const suite of suites) {
+    for (const [modeName, modeData] of suite.modes) {
       const cells = OVERVIEW_KEYS.map((m) => formatOverviewCell(modeData, m, isAb));
-      lines.push(`| \`${suite.suite}\` | \`${modeName}\` | ${cells.join(' | ')} |`);
+      lines.push(`| \`${suite.suite}\` | \`${modeName}\` | ${modeData.progress} | ${cells.join(' | ')} |`);
     }
   }
   lines.push('');
 
-  for (const suite of Object.values(report.suites)) {
-    for (const [modeName, modeData] of normalizeSuiteModes(suite)) {
+  for (const suite of suites) {
+    for (const [modeName, modeData] of suite.modes) {
       lines.push(`## Suite: \`${suite.suite}\` [${modeName}]`);
       lines.push('');
-      if (isAb && modeData.comparison) {
+      lines.push(modeData.progress);
+      lines.push('');
+      if (isAb) {
         lines.push('| Group | Metric | Baseline Mean (P50 / P90) | Candidate Mean (P50 / P90) | Change |');
         lines.push('| --- | --- | ---: | ---: | ---: |');
         for (const meta of KEY_METRICS) {
@@ -139,7 +158,7 @@ export function renderMarkdown(report) {
           if (!b && !v) continue;
           const bCell = b ? `${fmtNum(b.mean, meta.unit)} (${fmtNum(b.p50)} / ${fmtNum(b.p90)})` : '—';
           const vCell = v ? `${fmtNum(v.mean, meta.unit)} (${fmtNum(v.p50)} / ${fmtNum(v.p90)})` : '—';
-          lines.push(`| ${meta.group} | ${meta.label} | ${bCell} | ${vCell} | ${fmtDelta(modeData.comparison[meta.key])} |`);
+          lines.push(`| ${meta.group} | ${meta.label} | ${bCell} | ${vCell} | ${fmtDelta(modeData.comparison?.[meta.key])} |`);
         }
       } else {
         lines.push('| Group | Metric | Mean | P50 | P90 | Min | Max |');
@@ -181,16 +200,16 @@ function renderBarRow(meta, base, cand, cmp) {
 }
 
 export function renderHtml(report) {
-  const isAb = report.config.mode === 'ab' && Boolean(report.targets.baseline);
+  const { isAb, suites, complete, status } = reportProgress(report);
   const modesLabel = report.config.installModes?.join(', ') ?? 'cold';
 
   const overviewRows = [];
   const suiteSections = [];
 
-  for (const suite of Object.values(report.suites)) {
-    for (const [modeName, modeData] of normalizeSuiteModes(suite)) {
+  for (const suite of suites) {
+    for (const [modeName, modeData] of suite.modes) {
       overviewRows.push(
-        `<tr><td>${escapeHtml(suite.suite)}</td><td><span class="chip">${escapeHtml(modeName)}</span></td>${OVERVIEW_KEYS.map(
+        `<tr><td>${escapeHtml(suite.suite)}</td><td><span class="chip">${escapeHtml(modeName)}</span></td><td>${escapeHtml(modeData.progress)}</td>${OVERVIEW_KEYS.map(
           (m) => `<td class="num">${escapeHtml(formatOverviewCell(modeData, m, isAb))}</td>`,
         ).join('')}</tr>`,
       );
@@ -254,7 +273,7 @@ export function renderHtml(report) {
       suiteSections.push(`<section class="card">
         <div class="suite-head">
           <h2>${escapeHtml(suite.suite)} <span class="chip mode">${escapeHtml(modeName)}</span></h2>
-          <span class="chip">${escapeHtml(suite.tarballsCached ?? 'live')} tarballs · ${report.config.rounds} rounds</span>
+          <span class="chip">${escapeHtml(modeData.progress)}${Number.isFinite(suite.tarballsCached) ? ` · ${suite.tarballsCached} cached tarballs` : ''}</span>
         </div>
         <div class="bars">${heroBars}</div>
         <div class="table-wrap">
@@ -290,7 +309,7 @@ export function renderHtml(report) {
     kpiParts.push(`<div class="kpi"><div class="k">Baseline</div><div class="v">${escapeHtml(report.targets.baseline.label)}</div><div class="s">WASM ${escapeHtml(fmtNum(report.targets.baseline.wasmBytes))} B</div></div>`);
   }
   kpiParts.push(`<div class="kpi"><div class="k">Candidate</div><div class="v">${escapeHtml(report.targets.candidate.label)}</div><div class="s">WASM ${escapeHtml(fmtNum(report.targets.candidate.wasmBytes))} B</div></div>`);
-  kpiParts.push(`<div class="kpi"><div class="k">Install Modes</div><div class="v">${escapeHtml(modesLabel)}</div><div class="s">${escapeHtml(report.config.storage)} / ${escapeHtml(report.config.network)} · ${report.config.rounds} rounds</div></div>`);
+  kpiParts.push(`<div class="kpi"><div class="k">Install Modes</div><div class="v">${escapeHtml(modesLabel)}</div><div class="s">${escapeHtml(report.config.storage)} / ${escapeHtml(report.config.network)}</div></div>`);
   kpiParts.push(`<div class="kpi"><div class="k">Host</div><div class="v">${escapeHtml(`${report.environment.platform}/${report.environment.arch}`)}</div><div class="s">${report.environment.cpus} CPUs · ${report.environment.totalMemGiB} GiB RAM</div></div>`);
 
   return `<!doctype html>
@@ -348,6 +367,8 @@ export function renderHtml(report) {
     <header>
       <div>
         <h1>@utoo/web Performance Benchmark Report</h1>
+        <strong class="${complete ? 'good' : 'bad'}">${escapeHtml(status)}</strong>
+        ${report.config.replCommit ? `<div class="sub">REPL commit <code>${escapeHtml(report.config.replCommit)}</code></div>` : ''}
         <div class="sub">${escapeHtml(report.createdAt)} · <span class="legend"><span><i class="dot" style="background:var(--base)"></i>Baseline</span><span><i class="dot" style="background:var(--cand)"></i>Candidate</span></span></div>
       </div>
       <button id="themeToggle" type="button">Toggle Theme</button>
@@ -357,7 +378,7 @@ export function renderHtml(report) {
       <div class="suite-head"><h2>Overview</h2><span class="chip">${escapeHtml(modesLabel)}</span></div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Suite</th><th>Mode</th>${OVERVIEW_KEYS.map((m) => `<th class="num">${escapeHtml(m.label)}</th>`).join('')}</tr></thead>
+          <thead><tr><th>Suite</th><th>Mode</th><th>Samples</th>${OVERVIEW_KEYS.map((m) => `<th class="num">${escapeHtml(m.label)}</th>`).join('')}</tr></thead>
           <tbody>${overviewRows.join('')}</tbody>
         </table>
       </div>

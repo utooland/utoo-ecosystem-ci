@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
-import { buildCurlArgs, shouldBypassProxy } from '../src/bench/tarball-cache.mjs';
+import { buildCurlArgs, createTarballCache, isTarballUrl, shouldBypassProxy } from '../src/bench/tarball-cache.mjs';
 import {
+  collectBrowserMetrics,
   parseLinuxProcIo,
   parseLinuxProcStat,
   parseLinuxProcStatus,
@@ -47,14 +49,55 @@ test('matches proxy bypass rules and builds argument-based curl flags', () => {
   );
 });
 
-test('collects live process CPU and memory telemetry on current OS', async () => {
+test('live requests and cache routing both recognize tarballs by pathname', async context => {
+  const route = context.mock.fn();
+  await createTarballCache().installRoute({ route });
+  const [matches] = route.mock.calls[0].arguments;
+  for (const [path, expected] of [['pkg.tgz', true], ['pkg.tgz?x=warm', true], ['meta?file=pkg.tgz', false]]) {
+    const url = `https://example.com/${path}`;
+    assert.equal(isTarballUrl(url), expected);
+    assert.equal(matches(new URL(url)), expected);
+  }
+});
+
+test('reads JS heap before traversing OPFS', async () => {
+  let walked = false;
+  const page = { evaluate: async () => { walked = true; return { files: 100 }; } };
+  const cdp = { send: async () => ({
+    metrics: [{ name: 'JSHeapUsedSize', value: walked ? 9000 : 1000 }],
+  }) };
+  const result = await collectBrowserMetrics(page, cdp);
+  assert.equal(result.jsHeapUsedBytes, 1000);
+  assert.equal(result.jsHeapTotalBytes, null);
+  assert.equal(result.opfs.files, 100);
+});
+
+const missingPython = process.platform === 'darwin' && spawnSync('python3', ['--version']).status !== 0;
+
+test('collects live process CPU and memory telemetry on current OS', async context => {
   if (process.platform !== 'darwin' && process.platform !== 'linux') return;
-  const monitor = startProcessMonitor(process.pid, 50);
+  if (missingPython) return context.skip('macOS sampling requires python3');
+  const monitor = await startProcessMonitor(process.pid, 50);
+  const started = Date.now();
   await new Promise((resolve) => setTimeout(resolve, 120));
   const result = await monitor.stop();
   assert.ok(result && result.totals);
+  assert.ok(result.samples[0].tEpochMs <= started);
   assert.ok(result.totals.seenPidCount >= 1);
   assert.ok(result.totals.sampleCount >= 2);
   assert.ok(result.totals.cpuTotalMs > 0);
   assert.ok(result.totals.peakPhysFootprintBytes > 0);
+});
+
+test('cancelling telemetry does not replace the original benchmark failure', async context => {
+  if (missingPython) return context.skip('macOS sampling requires python3');
+  const monitor = await startProcessMonitor(process.pid, 50);
+  const timeout = new Error('install timed out');
+  await assert.rejects(async () => {
+    try {
+      throw timeout;
+    } finally {
+      await monitor.kill();
+    }
+  }, error => error === timeout);
 });
