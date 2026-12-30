@@ -1,0 +1,29 @@
+test/bench-stats.test.mjs
+  s_a245c247774549::t_9c310d2971790a 73-83
+README.md
+  s_a245c247774549::t_d5e5b055b7f6e1 221-223
+src/bench/runner.mjs
+  s_a245c247774549::t_d5e5b055b7f6e1 250
+src/bench/telemetry.mjs
+  s_a245c247774549::t_d5e5b055b7f6e1 358,372-377,382
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "602805440536e8777ac1b327a13ac92156a62270",
+  "prompts": {},
+  "sessions": {
+    "s_a245c247774549": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c70d-32fe-75c3-95b0-09356c99d653",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "zoomdong <32598811+fireairforce@users.noreply.github.com>"
+    }
+  },
+  "trace_turns": {
+    "t_9c310d2971790a": 3,
+    "t_d5e5b055b7f6e1": 3
+  }
+}
