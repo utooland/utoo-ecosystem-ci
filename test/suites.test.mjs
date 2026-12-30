@@ -47,7 +47,21 @@ test('defines the requested ecosystem suites', () => {
     'utoo-repl',
     'utoo-repl-evjs',
     'utoo-repl-react-app',
+    'web-regressions',
   ]);
+});
+
+test('Web regressions build an isolated fixture with the harness Playwright runner', () => {
+  const suite = getSuite('web-regressions');
+  assert.equal(suite.candidate, '@utoo/web');
+  assert.equal(suite.fixture, path.resolve('fixtures/web-regressions'));
+  assert.deepEqual(suite.install, [['ut', 'install']]);
+  assert.deepEqual(suite.test, [
+    ['ut', 'run', 'build'],
+    ['node', SUITES['utoo-repl'].test[1][1], 'test', '--config',
+      path.resolve('scripts/web-regressions/playwright.config.mjs')],
+  ]);
+  assert.deepEqual(suite.nonEmptyDirectories, ['dist']);
 });
 
 test('REPL consumes Web and runs its Next.js production build before Chromium', () => {

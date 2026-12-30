@@ -48,9 +48,14 @@ assert.ok(
 assert.doesNotMatch(workflow, /^\s+- release$/m, 'manual runs must not offer a separate release selector');
 
 const allWebSuites = ['utoo-repl', 'utoo-repl-evjs', 'utoo-repl-react-app'];
-for (const suite of allWebSuites) {
+const selectableWebSuites = [...allWebSuites, 'web-regressions'];
+for (const suite of selectableWebSuites) {
   assert.match(webWorkflow, new RegExp(`- ${suite.replaceAll('-', '\\-')}(?:\\n|$)`));
 }
+assert.ok(
+  webWorkflow.includes(`${selectableWebSuites.join('|')}) matrix="[\\"$SUITE\\"]"`),
+  'each Web suite must be independently selectable',
+);
 assert.ok(
   webWorkflow.includes(`all) matrix='${JSON.stringify(allWebSuites)}' ;;`),
   `web all must select exactly ${allWebSuites.join(', ')}`,

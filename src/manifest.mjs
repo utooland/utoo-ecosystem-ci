@@ -61,7 +61,7 @@ export function patchConsumerManifest({
   if (webSpec) {
     // Test the published dependency graph, including Web's own pack-shared.
     if (!pkg.dependencies?.['@utoo/web']) {
-      throw new Error('The REPL must depend directly on @utoo/web');
+      throw new Error('The Web consumer must depend directly on @utoo/web');
     }
     pkg.dependencies['@utoo/web'] = webSpec;
     writeJson(rootManifest, pkg);

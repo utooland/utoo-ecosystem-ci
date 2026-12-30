@@ -43,6 +43,19 @@ test('REPL accepts a published Web version without resolving Pack candidates', a
   }
 });
 
+test('Web regressions select published candidates and keep the fixture local', async context => {
+  const log = context.mock.method(console, 'log', () => {});
+  const options = parseArgs(['--suite', 'web-regressions', '--web', '@utoo/web@1.5.19-beta.1', '--dry-run']);
+  await run(options);
+  const plan = JSON.parse(log.mock.calls[0].arguments[0]);
+  assert.equal(plan.webSpec, '1.5.19-beta.1');
+  assert.equal(plan.packSpec, undefined);
+  assert.equal(plan.repoDir, path.resolve('workspace/web-regressions'));
+  await assert.rejects(run({ ...options, ref: 'another' }), /does not accept --repo or --ref/);
+  await assert.rejects(run({ ...options, repo: 'other/repo' }), /does not accept --repo or --ref/);
+  await assert.rejects(run({ ...options, web: 'candidate.tgz' }), /npm version or dist-tag/);
+});
+
 test('rejects missing, mixed and local Web candidates before cloning', async () => {
   const web = { suite: 'utoo-repl', dryRun: true };
   await assert.rejects(run(web), /Missing required --web/);

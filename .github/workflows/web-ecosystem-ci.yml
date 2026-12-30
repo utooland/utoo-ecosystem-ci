@@ -31,6 +31,7 @@ on:
           - utoo-repl
           - utoo-repl-evjs
           - utoo-repl-react-app
+          - web-regressions
         default: all
 
 permissions:
@@ -52,7 +53,7 @@ jobs:
           set -euo pipefail
           case "$SUITE" in
             all) matrix='["utoo-repl","utoo-repl-evjs","utoo-repl-react-app"]' ;;
-            utoo-repl|utoo-repl-evjs|utoo-repl-react-app) matrix="[\"$SUITE\"]" ;;
+            utoo-repl|utoo-repl-evjs|utoo-repl-react-app|web-regressions) matrix="[\"$SUITE\"]" ;;
             *)
               echo "::error::Unsupported Web suite: $SUITE"
               exit 1
