@@ -1,0 +1,79 @@
+src/bench/tarball-cache.mjs
+  s_a245c247774549::t_25ab785768fb3b 6-9,94
+test/bench-telemetry.test.mjs
+  s_a245c247774549::t_930045f38e03f4 52-55
+  s_a245c247774549::t_c9adbaebb327a0 2,6,61,63-77,79-81,85,91-103
+  s_a245c247774549::t_25ab785768fb3b 4,56-60
+  s_a245c247774549::t_ff3e94571da337 62
+src/bench/cli.mjs
+  s_a245c247774549::t_1da7c4eccc5965 5,145-146
+src/bench/telemetry.mjs
+  s_a245c247774549::t_2f72e2eb659a8b 368,381
+  s_a245c247774549::t_8a5b749d2c2035 345-354,358-360,362-367,369-371,373-380
+  s_a245c247774549::t_c9adbaebb327a0 239,243,248-251,259,261,272-273,280-281,284-286,291,386-396
+  s_a245c247774549::t_aae226ce1eab09 108,274-277
+README.md
+  s_a245c247774549::t_87f15499a23512 214-229
+src/bench/monitors/darwin-rusage.py
+  s_a245c247774549::t_c9adbaebb327a0 210
+  s_a245c247774549::t_2f72e2eb659a8b 150,195
+  s_a245c247774549::t_aae226ce1eab09 148-149
+src/bench/candidate.mjs
+  s_a245c247774549::t_b4346ba572c16d 98-117,119-120,130,134,136-145,147,149
+test/bench-checkout.test.mjs
+  s_a245c247774549::t_99c1a0cc96564c 1-40
+src/bench/report.mjs
+  s_a245c247774549::t_aae226ce1eab09 66
+  s_a245c247774549::t_2f72e2eb659a8b 276
+  s_a245c247774549::t_1da7c4eccc5965 2,109,116-117,136-139,141,146-147,150-152,161,203,209-210,212,312,370-371,381
+  s_a245c247774549::t_e84b2be3d305f9 47-62,64-65,67-74,78
+  s_a245c247774549::t_930045f38e03f4 63,76-77
+test/bench-stats.test.mjs
+  s_a245c247774549::t_ec3790da315d5b 36,38-71
+src/bench/runner.mjs
+  s_a245c247774549::t_b4346ba572c16d 8,433-446,448,463
+  s_a245c247774549::t_25ab785768fb3b 11,174-176,178
+  s_a245c247774549::t_2aa32fb8e8969e 240,243-245,249-252,256,259-260,263-265
+  s_a245c247774549::t_c9adbaebb327a0 169,299-300,313
+  s_a245c247774549::t_6988c9c0442614 541-543,545-547,557-568
+  s_a245c247774549::t_057663dc3ba5b6 344,403,418-420
+test/bench-report.test.mjs
+  s_a245c247774549::t_930045f38e03f4 74,103,124
+  s_a245c247774549::t_aae226ce1eab09 75,104,107
+  s_a245c247774549::t_cd0f58cf9edfab 64,72-73,76-78,87,95-102,105-106,108-123,125-128
+  s_a245c247774549::t_2fb12fdc2f71bf 129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "b3693ba714e459311fe6d0241966616b4fd73578",
+  "prompts": {},
+  "sessions": {
+    "s_a245c247774549": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c70d-32fe-75c3-95b0-09356c99d653",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "zoomdong <32598811+fireairforce@users.noreply.github.com>"
+    }
+  },
+  "trace_turns": {
+    "t_057663dc3ba5b6": 2,
+    "t_1da7c4eccc5965": 2,
+    "t_25ab785768fb3b": 2,
+    "t_2aa32fb8e8969e": 2,
+    "t_2f72e2eb659a8b": 2,
+    "t_6988c9c0442614": 2,
+    "t_87f15499a23512": 2,
+    "t_8a5b749d2c2035": 2,
+    "t_930045f38e03f4": 2,
+    "t_99c1a0cc96564c": 2,
+    "t_aae226ce1eab09": 2,
+    "t_b4346ba572c16d": 2,
+    "t_c9adbaebb327a0": 2,
+    "t_cd0f58cf9edfab": 2,
+    "t_e84b2be3d305f9": 2,
+    "t_ec3790da315d5b": 2
+  }
+}
