@@ -194,6 +194,9 @@ export async function run(options) {
   if (!options.suite) throw new Error('Missing required --suite');
 
   const suite = getSuite(options.suite);
+  if (suite.fixture && (options.ref || options.repo)) {
+    throw new Error('The in-repo Web fixture does not accept --repo or --ref');
+  }
   const repository = options.repo ?? suite.repository;
   const ref = options.ref ?? suite.ref;
   const specs = candidateSpecs(suite, options);
@@ -233,7 +236,9 @@ export async function run(options) {
   if (!options.keep) {
     fs.rmSync(repoDir, { recursive: true, force: true });
   }
-  if (!fs.existsSync(repoDir)) {
+  if (suite.fixture) {
+    fs.cpSync(suite.fixture, repoDir, { recursive: true });
+  } else if (!fs.existsSync(repoDir)) {
     await cloneAtRef(repository, ref, repoDir);
   }
 
@@ -285,7 +290,7 @@ export async function run(options) {
   }
 
   assertNonEmptyDirectories(repoDir, suite.nonEmptyDirectories);
-  const commit = await getCommit(repoDir);
+  const commit = await getCommit(suite.fixture ?? repoDir);
   appendSummary({
     name: options.suite,
     suite,

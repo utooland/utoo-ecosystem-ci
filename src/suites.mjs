@@ -9,6 +9,9 @@ const replPlaywright = fileURLToPath(
 const replConfig = fileURLToPath(
   new URL('../scripts/utoo-repl/playwright.config.mjs', import.meta.url),
 );
+const regressionConfig = fileURLToPath(
+  new URL('../scripts/web-regressions/playwright.config.mjs', import.meta.url),
+);
 const prepareUtooReplFixture = fileURLToPath(
   new URL('../scripts/prepare-utoo-repl-fixture.mjs', import.meta.url),
 );
@@ -331,6 +334,20 @@ export const SUITES = Object.freeze({
         env: { UTOO_REPL_SPEC: 'utoo-repl-react-app.spec.mjs' },
       },
     ],
+  },
+  'web-regressions': {
+    title: 'Web Project regressions',
+    repository: 'utooland/utoo-ecosystem-ci',
+    ref: 'HEAD',
+    fixture: fileURLToPath(new URL('../fixtures/web-regressions', import.meta.url)),
+    candidate: '@utoo/web',
+    packageManager: 'utoo',
+    install: [ut('install')],
+    test: [
+      ut('run', 'build'),
+      ['node', replPlaywright, 'test', '--config', regressionConfig],
+    ],
+    nonEmptyDirectories: ['dist'],
   },
 });
 

@@ -6,13 +6,14 @@
 
 <h1 align="center">utoo-ecosystem-ci</h1>
 
-Validates published `@utoo/web` releases against Utoo REPL and published or source-built `@utoo/pack` candidates against the Pack consumers below. Each suite installs the candidate in a fresh consumer checkout and verifies the build or browser behavior.
+Validates published `@utoo/web` releases against Utoo REPL and an isolated browser Project, and published or source-built `@utoo/pack` candidates against the Pack consumers below. Each suite installs the candidate in a disposable workspace and verifies the build or browser behavior.
 
 ## Suites
 
 | Suite | Consumer | E2E coverage |
 | --- | --- | --- |
 | `utoo-repl` | `utooland/utoo-repl@main` | Builds the Next.js app and checks that saving a TSX edit in Chromium updates the preview while a React modal stays open |
+| `web-regressions` | [Local Web fixture](fixtures/web-regressions) | Opt-in [Chromium regression suite](#opt-in-web-project-regressions) for Project, OPFS, Worker and preview behavior |
 | `umi` | `umijs/umi@master` | Runs Umi's native utoopack browser E2E, contenthash HMR, framework routing, CLI fallback and dev shutdown regressions, plus its qiankun slave and utoopack master E2Es |
 | `ant-design-pro` | `ant-design/ant-design-pro@master` | Runs the production Umi Max + utoopack build and starts its utoopack dev server |
 | `ant-design` | `ant-design/ant-design@7793cab` | Runs the production Dumi site build and the exact utoopack dev startup from `utooland/utoo#3332` |
@@ -128,6 +129,76 @@ Refresh state preservation in Chromium.
 Add browser cases in [scripts/utoo-repl](scripts/utoo-repl/).
 Each test starts after the demo dependencies finish installing in OPFS.
 The workflow uploads a screenshot and Playwright trace on test failure.
+
+### Opt-in Web Project regressions
+
+Select **web-regressions** in **Utoo Web ecosystem CI**, or pass
+`suite: web-regressions` and a published version or dist-tag as `web_spec`
+to the reusable workflow. The default `all` matrix still runs the four REPL
+tests across three suites. A failed assertion in this independent suite
+returns a nonzero exit code. Run each command separately on affected releases.
+
+```bash
+ut install
+node node_modules/@playwright/test/cli.js install --only-shell chromium
+ut ecosystem -- --suite web-regressions --web 1.5.18
+ut ecosystem -- --suite web-regressions --web 1.5.19-beta.1
+```
+
+The CLI copies [the local consumer](fixtures/web-regressions) into
+`workspace/web-regressions`, verifies the installed version, then bundles a
+browser ESM page. [Playwright](scripts/web-regressions) uses a loopback server
+with cross-origin isolation, real OPFS, the package's own Worker, Service
+Worker and WASM assets, and synthetic npm metadata and tarballs. Tests get
+fresh origins and browser storage. The restart tests keep a temporary
+Chromium profile for the duration of one test.
+
+To rerun one issue against the last installed and built consumer, run from
+the repository root and keep the issue number quoted.
+
+```bash
+cd workspace/web-regressions
+node ../../node_modules/@playwright/test/cli.js test \
+  --config ../../scripts/web-regressions/playwright.config.mjs --grep '#3556'
+```
+
+#### Local Chromium results
+
+Playwright 1.60.0 with Chromium 148.0.7778.96 on macOS arm64 reproduced all
+14 issues on **1.5.18** and **1.5.19-beta.1**. Each run had 24 failures and
+six passes across 30 tests. The original four REPL tests passed separately on
+each version with `utooland/utoo-repl@cbb38a3`.
+
+| Issue | Required behavior | Observed on both releases unless noted |
+| --- | --- | --- |
+| [#3555](https://github.com/utooland/utoo/issues/3555) | Upgrade v1 to v2 in place with persistence off. Check the tarball, OPFS link, file, JS and fresh iframe. Retry a missing import after install. | Both installed v2 but emitted and ran v1. The file read v1 on 1.5.18 and v2 on the beta. Both still reported the missing import. |
+| [#3556](https://github.com/utooland/utoo/issues/3556) | Restart Chromium on the same origin, profile and cwd. Require an unchanged cache hit and compare changed inline and installed loaders against a cold build. | Both loader changes reused A. Ignoring the snapshot emitted B. |
+| [#3557](https://github.com/utooland/utoo/issues/3557) | Generate a relative workspace link via `deps()`, install it and execute the local export. | At `/lab` a numeric pin used the registry and `workspace:*` found no member. At `/` the link escaped via `../` and install failed. |
+| [#3558](https://github.com/utooland/utoo/issues/3558) | Rebuild on the same Project after deleting or overwriting the entry or removing dist. Check bytes and execution. | All three mutations survived the rebuild. The clean control restored the entry. |
+| [#3559](https://github.com/utooland/utoo/issues/3559) | Keep the response, iframe and script bound to A across two same-origin tabs A → B → A and after closing B. | A served and displayed B, then timed out after B closed. |
+| [#3560](https://github.com/utooland/utoo/issues/3560) | Reject a real main or thread Worker 404 before disposal and build successfully on retry. | The main Worker left mount pending for 12 seconds. The thread Worker did the same to the first build. Fresh Projects worked. |
+| [#3561](https://github.com/utooland/utoo/issues/3561) | Resolve the first lazy dev import after HMR subscription and execute the edited module. | The manifest loaded but activation failed on the first import. Ordinary dev and production passed both versions of the module. |
+| [#3562](https://github.com/utooland/utoo/issues/3562) | Preserve cancellation or WASM 404 errors, dispose twice and remount. | Both disposal attempts threw a `project_dispose` TypeError. Remount worked. |
+| [#3563](https://github.com/utooland/utoo/issues/3563) | Without `process`, return a file and location on syntax errors, deliver initial and edited dev errors via `onUpdate`, then recover. | Build threw a ReferenceError and dev missed both error callbacks. Repairs and subsequent edits worked. |
+| [#3564](https://github.com/utooland/utoo/issues/3564) | Restore the first HTML and script responses after stopping the preview Service Worker. | Both returned 503. Reinstalling the preview restored service. |
+| [#3565](https://github.com/utooland/utoo/issues/3565) | Serve identical `.js` and `.mjs` modules with JavaScript MIME types and execute both. | Only `.js` executed. The `.mjs` response was `application/octet-stream`. |
+| [#3566](https://github.com/utooland/utoo/issues/3566) | Match recursive results to a manual walk with duplicate basenames and an empty directory. | Only immediate children appeared. |
+| [#3567](https://github.com/utooland/utoo/issues/3567) | Observe one live sender and zero pings after each disposal on the same page. | The page sent 1, 2, 3 and 4 pings in successive post-disposal intervals. |
+| [#3568](https://github.com/utooland/utoo/issues/3568) | Close dev, release Workers, revoke inline script URLs and remount. | Workers exited, but all four URLs remained readable. |
+
+The passing cases cover local versus registry imports, clean output, ordinary
+dev and production imports, a shimmed diagnostic control, and one continuous
+install → preview → HMR → build error → repair → production build → cached
+remount. HMR checks retain the iframe document and unsaved input. A runtime
+reload during syntax recovery is separate from the two subsequent HMR edits.
+The missing-import test, diagnostic control and continuous scenario use a small `process` shim
+to isolate formatting from other failures.
+
+These results cover published packages in Chromium. The restart test stops
+the Service Worker through CDP. The heartbeat test advances the page clock
+over real postMessage calls. Neither measures natural idle timing. Blob URL
+checks measure reachability and revocation, with no heap-size claim. A fixed
+release still needs a fully passing run.
 
 ## Web performance benchmark suite
 
