@@ -1,0 +1,91 @@
+test/suites.test.mjs
+  s_7b274740cf68e3::t_17e5fdd9df0d5a 50,54-64
+  s_7b274740cf68e3::t_1313411c87fc01 65-66
+scripts/web-regressions/helpers.mjs
+  s_7b274740cf68e3::t_66e35b867e4e1b 1-25,31-33,35-47,49,52-55
+  s_7b274740cf68e3::t_97fc2483163347 26-30,34
+  s_7b274740cf68e3::t_0a94859c7a975b 48,50-51
+fixtures/web-regressions/.npmrc
+  s_7b274740cf68e3::t_a7ba4a0689f017 1
+scripts/web-regressions/preview.spec.mjs
+  s_7b274740cf68e3::t_8426574be686e3 1-98,106-128,130-131
+  s_7b274740cf68e3::t_97fc2483163347 99-105,129
+src/cli.mjs
+  s_7b274740cf68e3::t_05afa910eed344 197-199,239-241,293
+.github/workflows/web-ecosystem-ci.yml
+  s_7b274740cf68e3::t_05afa910eed344 34,56
+test/cli.test.mjs
+  s_7b274740cf68e3::t_17e5fdd9df0d5a 46-58
+src/manifest.mjs
+  s_7b274740cf68e3::t_17e5fdd9df0d5a 64
+scripts/web-regressions/playwright.config.mjs
+  s_7b274740cf68e3::t_05afa910eed344 1-12
+scripts/web-regressions/server.mjs
+  s_7b274740cf68e3::t_66e35b867e4e1b 1-75
+scripts/web-regressions/build.spec.mjs
+  s_7b274740cf68e3::t_0a94859c7a975b 190-191,216-219
+  s_7b274740cf68e3::t_0fbd0f17ba015e 113-116,118-131
+  s_7b274740cf68e3::t_ddcfb83b5510e9 76,134,144-146,148-149
+  s_7b274740cf68e3::t_7363695fee350d 1-75,77-112,132-133,135-143,147,150-189,192-215,220-227
+  s_7b274740cf68e3::t_9b3da7bd2fd538 117
+scripts/web-regressions/lifecycle.spec.mjs
+  s_7b274740cf68e3::t_97fc2483163347 49,132,139
+  s_7b274740cf68e3::t_7c47d344c4c86e 1-2,5,8,10-17,19-29,32-37,39-48,50-84,88-131,133-138,140-141
+  s_7b274740cf68e3::t_0a94859c7a975b 3-4,6-7,9,18
+  s_7b274740cf68e3::t_a7ba4a0689f017 30-31,38
+  s_7b274740cf68e3::t_56e746dd782281 85-87
+fixtures/web-regressions/package.json
+  s_7b274740cf68e3::t_05afa910eed344 1-13
+src/suites.mjs
+  s_7b274740cf68e3::t_17e5fdd9df0d5a 12-14,338-350
+  s_7b274740cf68e3::t_37105de8cef523 351
+scripts/check-workflow.mjs
+  s_7b274740cf68e3::t_17e5fdd9df0d5a 51-52,55-58
+scripts/web-regressions/dev.spec.mjs
+  s_7b274740cf68e3::t_a7ba4a0689f017 39-43,54,76,94,96,122-126,130,132-134,142-144,146
+  s_7b274740cf68e3::t_52dd64e151ad61 1-38,44-53,55-75,77-93,95,97-118,120-121,127-129,131,135-141,145,147-194
+  s_7b274740cf68e3::t_0fbd0f17ba015e 119
+README.md
+  s_7b274740cf68e3::t_77b84173b71750 9,16,133-178,180-185,187-193,195-201
+  s_7b274740cf68e3::t_56e746dd782281 179,186,194
+  s_7b274740cf68e3::t_b762b2266727ef 202
+fixtures/web-regressions/host.mjs
+  s_7b274740cf68e3::t_0fbd0f17ba015e 119
+  s_7b274740cf68e3::t_23fcd2ed1143d7 1-55,57-58,64-70,72-104,112-118,120-152,154-156
+  s_7b274740cf68e3::t_a7ba4a0689f017 105-111,153,157
+  s_7b274740cf68e3::t_ddcfb83b5510e9 56,59-63,71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "2d6ecfb9f675969ebb2637d5844dc2813aa59e2b",
+  "prompts": {},
+  "sessions": {
+    "s_7b274740cf68e3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c61e-8bc9-7403-ba61-61a06bb1246a",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "zoomdong <zoomdong@U-0K627Y2C-2335.local>"
+    }
+  },
+  "trace_turns": {
+    "t_05afa910eed344": 1,
+    "t_0a94859c7a975b": 1,
+    "t_0fbd0f17ba015e": 1,
+    "t_17e5fdd9df0d5a": 1,
+    "t_23fcd2ed1143d7": 1,
+    "t_52dd64e151ad61": 1,
+    "t_56e746dd782281": 1,
+    "t_66e35b867e4e1b": 1,
+    "t_7363695fee350d": 1,
+    "t_77b84173b71750": 1,
+    "t_7c47d344c4c86e": 1,
+    "t_8426574be686e3": 1,
+    "t_97fc2483163347": 1,
+    "t_9b3da7bd2fd538": 1,
+    "t_a7ba4a0689f017": 1,
+    "t_ddcfb83b5510e9": 1
+  }
+}
