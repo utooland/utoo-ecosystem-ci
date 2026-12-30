@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { normalizeWebCandidateSpec } from './candidate.mjs';
-import { renderHtml, renderMarkdown } from './report.mjs';
+import { renderHtml, renderMarkdown, reportProgress } from './report.mjs';
 import { runBenchmark } from './runner.mjs';
 import {
   SCENARIO_NAMES,
@@ -142,6 +142,8 @@ export async function runBenchCli(rawOptions, cwd = process.cwd()) {
     const report = JSON.parse(fs.readFileSync(options.reportOnly, 'utf8'));
     const { mdPath, htmlPath } = writeReports(options.outDir, report);
     console.log(`Generated reports:\n- ${mdPath}\n- ${htmlPath}`);
+    const { complete, status } = reportProgress(report);
+    if (!complete) throw new Error(`${status}. Reports contain partial measurements only.`);
     return;
   }
 

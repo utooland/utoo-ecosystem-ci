@@ -61,6 +61,7 @@ function makeSampleReport(mode = 'ab', multiMode = true) {
 
 test('renders multi-mode Markdown and HTML reports with Overview and escaping', () => {
   const abReport = makeSampleReport('ab', true);
+  abReport.config.replCommit = '0123456789abcdef0123456789abcdef01234567';
   const md = renderMarkdown(abReport);
   assert.match(md, /## Overview/);
   assert.match(md, /\[cold\]/);
@@ -68,6 +69,13 @@ test('renders multi-mode Markdown and HTML reports with Overview and escaping', 
   assert.match(md, /-90\.0% \(10\.00×\)/);
 
   const html = renderHtml(abReport);
+  for (const output of [md, html]) {
+    assert.ok(output.includes(abReport.config.replCommit));
+    assert.match(output, /Complete · 4\/4 samples recorded/);
+    assert.match(output, /Rounds 1\/1/);
+    assert.match(output, /Baseline n=1.*Candidate n=1/);
+    assert.doesNotMatch(output, /INCOMPLETE/);
+  }
   assert.match(html, /<!doctype html>/);
   assert.match(html, /Overview/);
   assert.match(html, /\.tgz Reqs/);
@@ -76,11 +84,47 @@ test('renders multi-mode Markdown and HTML reports with Overview and escaping', 
 
   const legacyMd = renderMarkdown(makeSampleReport('ab', false));
   assert.match(legacyMd, /\[cold\]/);
+  assert.match(legacyMd, /10\.00×/);
 
   const singleMd = renderMarkdown(makeSampleReport('single', true));
   assert.match(singleMd, /\| Group \| Metric \| Mean \| P50 \| P90 \| Min \| Max \|/);
   const singleHtml = renderHtml(makeSampleReport('single', true));
   assert.match(singleHtml, /Min–Max/);
+});
+
+test('withholds comparisons for partial reports, including unstarted modes and suites', () => {
+  const report = makeSampleReport();
+  report.config.rounds = 10;
+  report.config.suites.push('utoo-repl-evjs');
+  const { modes } = report.suites['utoo-repl'];
+  modes.cold.baseline.push(modes.cold.baseline[0]);
+  delete modes.warm;
+  for (const output of [renderMarkdown(report), renderHtml(report)]) {
+    assert.match(output, /INCOMPLETE · 3\/80 samples recorded/);
+    assert.match(output, /Rounds 1\/10/);
+    assert.match(output, /Baseline n=2.*Candidate n=1/);
+    assert.match(output, /utoo-repl-evjs/);
+    assert.match(output, /Rounds 0\/10/);
+    assert.doesNotMatch(output, /×|-90(?:\.0)?%/);
+  }
+  // Rendering a partial checkpoint must not mutate stored results.
+  assert.equal(modes.cold.comparison.installMs.speedup, 10);
+});
+
+test('--report-only preserves diagnostics but fails for a run interrupted before its first sample', async context => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'utoo-bench-evidence-'));
+  context.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const report = makeSampleReport('single');
+  report.suites = {};
+  const input = path.join(dir, 'results.json');
+  fs.writeFileSync(input, JSON.stringify(report));
+  await assert.rejects(runBenchCli(parseBenchArgs(['--report-only', input, '--out', dir])), /incomplete/i);
+  for (const name of ['summary.md', 'report.html']) {
+    const output = fs.readFileSync(path.join(dir, name), 'utf8');
+    assert.match(output, /INCOMPLETE · 0\/2 samples recorded/);
+    assert.match(output, /Candidate n=0/);
+    assert.doesNotMatch(output, /Baseline n=/);
+  }
 });
 
 test('supports --report-only roundtrip', async (context) => {

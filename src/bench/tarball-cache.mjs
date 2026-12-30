@@ -3,6 +3,10 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
+export function isTarballUrl(url) {
+  return new URL(url).pathname.endsWith('.tgz');
+}
+
 export function parseBypassPatterns(bypassCsv = '') {
   return String(bypassCsv || '')
     .split(',')
@@ -87,7 +91,7 @@ export function createTarballCache({ proxy, proxyBypass } = {}) {
   }
 
   async function installRoute(context, stats) {
-    await context.route('**/*.tgz', async (route) => {
+    await context.route(isTarballUrl, async (route) => {
       const url = route.request().url();
       const { response, hit } = await get(url);
       if (stats) {

@@ -144,8 +144,10 @@ def main():
 
     def take_sample():
         nonlocal prev_wall_ms, prev_cpu_ms
-        now_ms = time.time() * 1000.0
         pids = get_descendants(root_pid)
+        # Under load, ps can take longer than the sampling interval. Timestamp
+        # the counter reads, otherwise that work is charged to the prior phase.
+        now_ms = time.time_ns() // 1_000_000  # Same precision as Date.now().
         live_phys = 0
         live_rss = 0
         live_count = 0
@@ -190,7 +192,7 @@ def main():
 
         samples.append(
             {
-                "tEpochMs": round(now_ms, 1),
+                "tEpochMs": now_ms,
                 "livePids": live_count,
                 "physFootprintBytes": live_phys,
                 "rssBytes": live_rss,
@@ -205,6 +207,7 @@ def main():
         )
 
     take_sample()
+    print("READY", flush=True)
     while not stop:
         rlist, _, _ = select.select([sys.stdin], [], [], interval_sec)
         if rlist:
