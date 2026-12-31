@@ -65,6 +65,7 @@ assert.match(webWorkflow, /--suite "\$\{\{ matrix\.suite \}\}"/);
 assert.match(webWorkflow, /--web "\$WEB_SPEC"/);
 assert.doesNotMatch(webWorkflow, /schedule:|pull_request:|--pack\s|--pack-cli\s|prepare-candidate\.mjs/);
 assert.match(webBenchWorkflow, /ut bench:web --/);
+assert.match(webBenchWorkflow, /node --test test\/bench-install\.mjs/);
 assert.match(webBenchWorkflow, /scripts\/render-bench-comment\.mjs/);
 assert.match(webBenchWorkflow, /--pack-shared/);
 assert.doesNotMatch(webBenchWorkflow, /schedule:|pull_request:|pull-requests:\s*write/);

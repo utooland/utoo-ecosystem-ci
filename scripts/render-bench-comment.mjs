@@ -27,6 +27,7 @@ export function parseRenderArgs(argv) {
       case '--out': options.out = value; break;
       case '--run-url': options.runUrl = value; break;
       case '--head-sha': options.headSha = value; break;
+      case '--metadata': options.metadataPath = value; break;
       case '--baseline': options.baseline = value; break;
       case '--candidate': options.candidate = value; break;
       case '--report-artifact': options.reportArtifact = value; break;
@@ -51,9 +52,21 @@ export function renderBenchComment(summaryMarkdown, meta = {}) {
   const infoParts = [];
   if (meta.baseline) infoParts.push(`Baseline: \`${meta.baseline}\``);
   if (meta.candidate) infoParts.push(`Candidate: \`${meta.candidate}\``);
-  if (shortSha) infoParts.push(`Commit: \`${shortSha}\``);
+  const { base_sha: base, build_sha: built, build_profile: profile } = meta.metadata ?? {};
+  const isReleaseBuild = profile === 'release' && [base, built].every(
+    sha => typeof sha === 'string' && /^[a-f0-9]{40}$/i.test(sha),
+  );
+  if (shortSha) infoParts.push(`${isReleaseBuild ? 'PR head' : 'Commit'}: \`${shortSha}\``);
   if (infoParts.length > 0) {
     headerLines.push('', infoParts.join(' · '));
+  }
+  if (isReleaseBuild) {
+    headerLines.push(
+      '',
+      `Base: \`${base.slice(0, 9)}\` · Built: \`${built.slice(0, 9)}\` (release profile)`,
+      '',
+      'This comparison includes all changes since the published release. It does not isolate this PR.',
+    );
   }
   if (meta.runUrl) {
     const artifactNote = meta.reportArtifact
@@ -66,9 +79,8 @@ export function renderBenchComment(summaryMarkdown, meta = {}) {
   const normalizedOverview = overviewPart.replace(/^# @utoo\/web Performance Benchmark Report\s*\n+/, '');
   const baseBody = `${headerLines.join('\n')}\n\n${normalizedOverview}`.trim();
 
-  if (!detailPart) {
-    return `${baseBody.slice(0, MAX_COMMENT_LENGTH)}\n`;
-  }
+  const overviewOnly = `${baseBody.slice(0, MAX_COMMENT_LENGTH - 1)}\n`;
+  if (!detailPart) return overviewOnly;
 
   const withDetails = `${baseBody}\n\n<details>\n<summary>Detailed metrics (P50/P90, CPU, memory, I/O, OPFS)</summary>\n\n${detailPart}\n\n</details>\n`;
   if (withDetails.length <= MAX_COMMENT_LENGTH) {
@@ -78,9 +90,7 @@ export function renderBenchComment(summaryMarkdown, meta = {}) {
   const suffix = '\n\n> Detailed tables were truncated to fit GitHub comment limits. Download the workflow artifact for full `summary.md`, `report.html`, and `results.json`.\n\n</details>\n';
   const openTag = '\n\n<details>\n<summary>Detailed metrics (truncated)</summary>\n\n';
   const available = MAX_COMMENT_LENGTH - baseBody.length - openTag.length - suffix.length;
-  if (available <= 0) {
-    return `${baseBody.slice(0, MAX_COMMENT_LENGTH)}\n`;
-  }
+  if (available <= 0) return overviewOnly;
   return `${baseBody}${openTag}${detailPart.slice(0, available)}${suffix}`;
 }
 
@@ -93,6 +103,9 @@ export function main(argv = process.argv.slice(2)) {
     throw new Error(`Summary markdown does not exist: ${options.summary}`);
   }
   const summaryMarkdown = fs.readFileSync(options.summary, 'utf8');
+  if (options.metadataPath) {
+    options.metadata = JSON.parse(fs.readFileSync(options.metadataPath, 'utf8'));
+  }
   const rendered = renderBenchComment(summaryMarkdown, options);
   if (options.out) {
     fs.mkdirSync(path.dirname(options.out), { recursive: true });

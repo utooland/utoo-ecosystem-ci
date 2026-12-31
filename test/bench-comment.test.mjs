@@ -60,3 +60,26 @@ test('truncates oversized detail sections under GitHub comment limits', () => {
   assert.match(comment, /truncated/i);
   assert.match(comment, /<\/details>/);
 });
+
+test('reserves the trailing newline when the overview alone reaches the limit', () => {
+  const overview = 'x'.repeat(MAX_COMMENT_LENGTH);
+  for (const summary of [overview, `${overview}\n## Suite: large`]) {
+    const body = renderBenchComment(summary);
+    assert.ok(body.length <= MAX_COMMENT_LENGTH);
+    assert.ok(body.endsWith('\n'));
+  }
+});
+
+test('identifies the release comparison and the merge commit actually built', () => {
+  const comment = renderBenchComment(SAMPLE_SUMMARY, {
+    baseline: 'latest',
+    candidate: 'PR tarball',
+    headSha: 'a'.repeat(40),
+    metadata: { base_sha: 'b'.repeat(40), build_sha: 'c'.repeat(40), build_profile: 'release' },
+  });
+  assert.match(comment, /PR head: `aaaaaaaaa`/);
+  assert.match(comment, /Base: `bbbbbbbbb`/);
+  assert.match(comment, /Built: `ccccccccc`/);
+  assert.match(comment, /changes since the published release/);
+  assert.doesNotMatch(renderBenchComment(SAMPLE_SUMMARY), /PR head|published release/);
+});

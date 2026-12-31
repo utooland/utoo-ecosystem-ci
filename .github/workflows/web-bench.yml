@@ -120,6 +120,7 @@ jobs:
         run: |
           ut install
           ut test
+          node --test test/bench-install.mjs
           ut lint
           ut check:workflow
           node node_modules/@playwright/test/cli.js install --with-deps --only-shell chromium
@@ -162,9 +163,11 @@ jobs:
             echo "::error::Provide either web_spec or candidate_artifact_name"
             exit 1
           fi
-          echo "candidate=$CANDIDATE" >> "$GITHUB_OUTPUT"
-          echo "pack_shared=$PACK_SHARED" >> "$GITHUB_OUTPUT"
-          echo "candidate_label=$CANDIDATE_LABEL" >> "$GITHUB_OUTPUT"
+          {
+            echo "candidate=$CANDIDATE"
+            echo "pack_shared=$PACK_SHARED"
+            echo "candidate_label=$CANDIDATE_LABEL"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Run @utoo/web benchmark suite
         id: run_bench
@@ -208,8 +211,13 @@ jobs:
             ut bench:web -- --report-only bench-report/results.json --out bench-report || true
           fi
           if [[ -f bench-report/summary.md ]]; then
+            METADATA=()
+            if [[ -f candidate-artifact/metadata.json ]]; then
+              METADATA+=(--metadata candidate-artifact/metadata.json)
+            fi
             node scripts/render-bench-comment.mjs \
               --summary bench-report/summary.md \
+              "${METADATA[@]}" \
               --out bench-report/pr-comment.md \
               --baseline "$BASELINE" \
               --candidate "$CANDIDATE_LABEL" \
@@ -219,7 +227,7 @@ jobs:
             cat bench-report/pr-comment.md >> "$GITHUB_STEP_SUMMARY"
           else
             mkdir -p bench-report
-            printf '<!-- utooweb-bench-report -->\n## @utoo/web Performance Benchmark\n\nBenchmark failed before producing `summary.md`. Workflow run: %s\n' "$RUN_URL" > bench-report/pr-comment.md
+            printf '<!-- utooweb-bench-report -->\n## @utoo/web Performance Benchmark\n\nBenchmark failed for %.9s before producing a summary. Workflow run: %s\n' "$HEAD_SHA" "$RUN_URL" > bench-report/pr-comment.md
             cat bench-report/pr-comment.md >> "$GITHUB_STEP_SUMMARY"
           fi
           if [[ -f candidate-artifact/metadata.json ]]; then

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -176,17 +177,14 @@ export async function checkoutRepl({
 
 export async function prepareCheckout({ checkoutDir, candidate, packShared = null }) {
   const manifestPath = path.join(checkoutDir, 'package.json');
-  const pkg = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  const updated = applyCandidateManifest(pkg, candidate, packShared);
+  // --keep reuses the working tree, including the previous run's overrides.
+  const { stdout } = await execFileAsync('git', ['show', 'HEAD:package.json'], { cwd: checkoutDir });
+  const updated = applyCandidateManifest(JSON.parse(stdout), candidate, packShared);
   fs.writeFileSync(manifestPath, `${JSON.stringify(updated, null, 2)}\n`);
 
   const installedWebDir = path.join(checkoutDir, 'node_modules/@utoo/web');
   if (candidate.kind === 'tarball') {
     fs.rmSync(installedWebDir, { recursive: true, force: true });
-  }
-  const installedPackSharedDir = path.join(checkoutDir, 'node_modules/@utoo/pack-shared');
-  if (packShared?.kind === 'tarball') {
-    fs.rmSync(installedPackSharedDir, { recursive: true, force: true });
   }
 
   const installArgs = [...REPL_PNPM, 'install', '--no-frozen-lockfile'];
@@ -195,19 +193,18 @@ export async function prepareCheckout({ checkoutDir, candidate, packShared = nul
   }
   await runCommand(installArgs, { cwd: checkoutDir, env: cleanBuildEnv() });
 
-  const installedPkg = JSON.parse(
-    fs.readFileSync(path.join(installedWebDir, 'package.json'), 'utf8'),
-  );
+  const webManifest = fs.realpathSync(path.join(installedWebDir, 'package.json'));
+  const installedPkg = JSON.parse(fs.readFileSync(webManifest, 'utf8'));
   const wasmDigest = inspectFileDigest(
     path.join(installedWebDir, 'esm/utoo/index_bg.wasm'),
   );
   const tarballDigest = candidate.tarballPath
     ? inspectFileDigest(candidate.tarballPath)
     : null;
-  const packSharedVersion =
-    packShared && fs.existsSync(path.join(installedPackSharedDir, 'package.json'))
-      ? JSON.parse(fs.readFileSync(path.join(installedPackSharedDir, 'package.json'), 'utf8')).version
-      : null;
+  // pnpm links transitive dependencies beside the real Web package, not at the root.
+  const packSharedVersion = packShared
+    ? createRequire(webManifest)('@utoo/pack-shared/package.json').version
+    : null;
 
   return {
     checkoutDir,

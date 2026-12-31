@@ -217,6 +217,18 @@ same commit for both targets. The reports record that SHA. With `--keep`, a
 checkout at another commit stops the run before either manifest is patched.
 Omit `--keep` to recreate the disposable checkouts.
 
+Use `--pack-shared <version|dist-tag|path-to-tgz>` to override the candidate's
+`@utoo/pack-shared` dependency. The baseline uses its own dependencies. Each
+run starts from the committed REPL manifest, so omitting the override with
+`--keep` restores the original dependency rules. Run `node --test test/bench-install.mjs`
+with Corepack to check both installs using local tarballs.
+
+The reusable `web-bench.yml` workflow accepts a published version or a caller's
+`utoo-web.tgz` and optional `pack-shared.tgz`. For release builds, the caller can
+include `base_sha`, `build_sha` and `build_profile: "release"` in `metadata.json`.
+The comment then identifies the PR head, base and tested merge. A comparison
+with npm `latest` includes all changes since that release.
+
 On macOS, process sampling requires Python 3. CPU time and I/O are estimated
 from cumulative counters interpolated at the start and end of each phase.
 The total covers navigation through the HMR update. CPU peaks use only full
