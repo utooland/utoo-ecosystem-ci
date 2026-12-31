@@ -3,11 +3,12 @@ import fs from 'node:fs';
 
 const workflow = fs.readFileSync('.github/workflows/ecosystem-ci.yml', 'utf8');
 const webWorkflow = fs.readFileSync('.github/workflows/web-ecosystem-ci.yml', 'utf8');
+const webBenchWorkflow = fs.readFileSync('.github/workflows/web-bench.yml', 'utf8');
 const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8'));
 
 const pinnedUtooVersion = manifest.packageManager?.match(/^utoo@(.+)$/)?.[1];
 assert.ok(pinnedUtooVersion, 'packageManager must pin an exact Utoo version');
-for (const file of [workflow, webWorkflow]) {
+for (const file of [workflow, webWorkflow, webBenchWorkflow]) {
   const setupUtooVersions = [...file.matchAll(/utoo-version:\s*([^\s#]+)/g)];
   assert.ok(setupUtooVersions.length > 0, 'workflow must set up Utoo');
   for (const [, version] of setupUtooVersions) {
@@ -63,6 +64,10 @@ assert.ok(
 assert.match(webWorkflow, /--suite "\$\{\{ matrix\.suite \}\}"/);
 assert.match(webWorkflow, /--web "\$WEB_SPEC"/);
 assert.doesNotMatch(webWorkflow, /schedule:|pull_request:|--pack\s|--pack-cli\s|prepare-candidate\.mjs/);
+assert.match(webBenchWorkflow, /ut bench:web --/);
+assert.match(webBenchWorkflow, /scripts\/render-bench-comment\.mjs/);
+assert.match(webBenchWorkflow, /--pack-shared/);
+assert.doesNotMatch(webBenchWorkflow, /schedule:|pull_request:|pull-requests:\s*write/);
 assert.match(workflow, /schedule:/);
 assert.match(workflow, /repository_dispatch:/);
 assert.doesNotMatch(

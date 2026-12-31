@@ -440,7 +440,11 @@ export async function runBenchmark(options) {
       keep: options.keep,
     });
   }
-  const candidateMeta = await prepareCheckout({ checkoutDir: candidateDir, candidate: options.candidate });
+  const candidateMeta = await prepareCheckout({
+    checkoutDir: candidateDir,
+    candidate: options.candidate,
+    packShared: options.candidatePackShared ?? null,
+  });
   const baselineMeta = options.baseline
     ? await prepareCheckout({ checkoutDir: baselineDir, candidate: options.baseline })
     : null;

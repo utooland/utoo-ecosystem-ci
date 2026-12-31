@@ -1,0 +1,236 @@
+name: Utoo Web performance benchmark
+
+on:
+  workflow_call:
+    inputs:
+      web_spec:
+        description: Published @utoo/web version or dist-tag (used when candidate_artifact_name is empty)
+        type: string
+        required: false
+        default: ''
+      candidate_artifact_name:
+        description: Artifact name containing utoo-web.tgz (and optional pack-shared.tgz) from the caller workflow
+        type: string
+        required: false
+        default: ''
+      candidate_run_id:
+        description: Workflow run ID hosting candidate_artifact_name
+        type: string
+        required: false
+        default: ''
+      candidate_repository:
+        description: Repository hosting candidate_artifact_name (defaults to current repository)
+        type: string
+        required: false
+        default: ''
+      candidate_head_sha:
+        description: Commit SHA recorded in the rendered PR comment
+        type: string
+        required: false
+        default: ''
+      baseline:
+        description: Baseline @utoo/web version or dist-tag
+        type: string
+        required: false
+        default: latest
+      suite:
+        description: Benchmark suite name, comma-separated list, or all
+        type: string
+        required: false
+        default: all
+      install_mode:
+        description: Install mode list (cold, warm, warm-store, or all)
+        type: string
+        required: false
+        default: cold,warm,warm-store
+      rounds:
+        description: Number of interleaved rounds per suite/mode
+        type: number
+        required: false
+        default: 1
+      report_artifact_name:
+        description: Uploaded report artifact name
+        type: string
+        required: false
+        default: utooweb-bench-report
+      harness_ref:
+        description: Ref of utooland/utoo-ecosystem-ci for cross-repository calls
+        type: string
+        required: false
+        default: main
+  workflow_dispatch:
+    inputs:
+      web_spec:
+        description: Candidate @utoo/web version or dist-tag
+        type: string
+        required: true
+        default: latest
+      baseline:
+        description: Baseline @utoo/web version or dist-tag
+        type: string
+        required: true
+        default: latest
+      suite:
+        description: Benchmark suite
+        type: choice
+        required: true
+        options:
+          - all
+          - utoo-repl
+          - utoo-repl-evjs
+          - utoo-repl-react-app
+        default: all
+      install_mode:
+        description: Install modes (cold, warm, warm-store, all)
+        type: string
+        required: true
+        default: cold,warm,warm-store
+      rounds:
+        description: Number of interleaved rounds per suite/mode
+        type: string
+        required: true
+        default: '1'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  bench:
+    name: Benchmark @utoo/web (Chromium)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Checkout ecosystem harness
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          repository: utooland/utoo-ecosystem-ci
+          ref: ${{ inputs.harness_ref || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22
+
+      - uses: utooland/setup-utoo@e63ce40ce5f7e9838c666a57479344e91c3a9795 # v1
+        with:
+          utoo-version: 1.1.8
+
+      - name: Check harness and install Chromium
+        run: |
+          ut install
+          ut test
+          ut lint
+          ut check:workflow
+          node node_modules/@playwright/test/cli.js install --with-deps --only-shell chromium
+
+      - name: Download candidate artifact
+        if: inputs.candidate_artifact_name != ''
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ inputs.candidate_artifact_name }}
+          path: candidate-artifact
+          repository: ${{ inputs.candidate_repository || github.repository }}
+          run-id: ${{ inputs.candidate_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Resolve candidate arguments
+        id: resolve
+        shell: bash
+        env:
+          WEB_SPEC: ${{ inputs.web_spec }}
+          CANDIDATE_ARTIFACT: ${{ inputs.candidate_artifact_name }}
+        run: |
+          set -euo pipefail
+          CANDIDATE=""
+          PACK_SHARED=""
+          CANDIDATE_LABEL=""
+          if [[ -n "$CANDIDATE_ARTIFACT" ]]; then
+            if [[ ! -f candidate-artifact/utoo-web.tgz ]]; then
+              echo "::error::Expected candidate-artifact/utoo-web.tgz inside artifact ${CANDIDATE_ARTIFACT}"
+              exit 1
+            fi
+            CANDIDATE="$(pwd)/candidate-artifact/utoo-web.tgz"
+            CANDIDATE_LABEL="PR tarball"
+            if [[ -f candidate-artifact/pack-shared.tgz ]]; then
+              PACK_SHARED="$(pwd)/candidate-artifact/pack-shared.tgz"
+            fi
+          elif [[ -n "$WEB_SPEC" ]]; then
+            CANDIDATE="$WEB_SPEC"
+            CANDIDATE_LABEL="$WEB_SPEC"
+          else
+            echo "::error::Provide either web_spec or candidate_artifact_name"
+            exit 1
+          fi
+          echo "candidate=$CANDIDATE" >> "$GITHUB_OUTPUT"
+          echo "pack_shared=$PACK_SHARED" >> "$GITHUB_OUTPUT"
+          echo "candidate_label=$CANDIDATE_LABEL" >> "$GITHUB_OUTPUT"
+
+      - name: Run @utoo/web benchmark suite
+        id: run_bench
+        shell: bash
+        env:
+          BASELINE: ${{ inputs.baseline || 'latest' }}
+          CANDIDATE: ${{ steps.resolve.outputs.candidate }}
+          PACK_SHARED: ${{ steps.resolve.outputs.pack_shared }}
+          SUITE: ${{ inputs.suite || 'all' }}
+          INSTALL_MODE: ${{ inputs.install_mode || 'cold,warm,warm-store' }}
+          ROUNDS: ${{ inputs.rounds || '1' }}
+        run: |
+          set -euo pipefail
+          ARGS=(
+            --suite "$SUITE"
+            --install-mode "$INSTALL_MODE"
+            --baseline "$BASELINE"
+            --candidate "$CANDIDATE"
+            --rounds "$ROUNDS"
+            --storage persistent
+            --network cache
+            --out bench-report
+          )
+          if [[ -n "$PACK_SHARED" ]]; then
+            ARGS+=(--pack-shared "$PACK_SHARED")
+          fi
+          ut bench:web -- "${ARGS[@]}"
+
+      - name: Render PR comment and step summary
+        if: always()
+        shell: bash
+        env:
+          BASELINE: ${{ inputs.baseline || 'latest' }}
+          CANDIDATE_LABEL: ${{ steps.resolve.outputs.candidate_label }}
+          HEAD_SHA: ${{ inputs.candidate_head_sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPORT_ARTIFACT: ${{ inputs.report_artifact_name || 'utooweb-bench-report' }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f bench-report/summary.md && -f bench-report/results.json ]]; then
+            ut bench:web -- --report-only bench-report/results.json --out bench-report || true
+          fi
+          if [[ -f bench-report/summary.md ]]; then
+            node scripts/render-bench-comment.mjs \
+              --summary bench-report/summary.md \
+              --out bench-report/pr-comment.md \
+              --baseline "$BASELINE" \
+              --candidate "$CANDIDATE_LABEL" \
+              --head-sha "$HEAD_SHA" \
+              --run-url "$RUN_URL" \
+              --report-artifact "$REPORT_ARTIFACT"
+            cat bench-report/pr-comment.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            mkdir -p bench-report
+            printf '<!-- utooweb-bench-report -->\n## @utoo/web Performance Benchmark\n\nBenchmark failed before producing `summary.md`. Workflow run: %s\n' "$RUN_URL" > bench-report/pr-comment.md
+            cat bench-report/pr-comment.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [[ -f candidate-artifact/metadata.json ]]; then
+            cp candidate-artifact/metadata.json bench-report/metadata.json
+          fi
+
+      - name: Upload benchmark report artifact
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: ${{ inputs.report_artifact_name || 'utooweb-bench-report' }}
+          path: bench-report
+          if-no-files-found: warn
+          retention-days: 14

@@ -14,15 +14,16 @@ const DEFAULT_REPOSITORY = 'https://github.com/utooland/utoo-repl.git';
 const DEFAULT_REF = 'main';
 const REPL_PNPM = ['corepack', 'pnpm@10.34.5'];
 
-export function normalizeWebCandidateSpec(input, cwd = process.cwd()) {
+export function normalizePackageSpec(input, packageName, cwd = process.cwd()) {
   if (!input || !String(input).trim()) {
-    throw new Error('The @utoo/web spec must not be empty');
+    throw new Error(`The ${packageName} spec must not be empty`);
   }
-  const raw = String(input).trim().replace(/^@utoo\/web@/, '');
+  const escapedName = packageName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const raw = String(input).trim().replace(new RegExp(`^${escapedName}@`), '');
   if (raw.startsWith('file:')) {
     const filePath = path.resolve(cwd, raw.slice('file:'.length));
     if (!fs.existsSync(filePath)) {
-      throw new Error(`Local @utoo/web tarball does not exist: ${filePath}`);
+      throw new Error(`Local ${packageName} tarball does not exist: ${filePath}`);
     }
     return {
       raw: input,
@@ -40,7 +41,7 @@ export function normalizeWebCandidateSpec(input, cwd = process.cwd()) {
   if (looksLikePath) {
     const filePath = path.resolve(cwd, raw);
     if (!fs.existsSync(filePath)) {
-      throw new Error(`Local @utoo/web tarball does not exist: ${filePath}`);
+      throw new Error(`Local ${packageName} tarball does not exist: ${filePath}`);
     }
     return {
       raw: input,
@@ -60,6 +61,33 @@ export function normalizeWebCandidateSpec(input, cwd = process.cwd()) {
     tarballPath: null,
     label: raw,
   };
+}
+
+export function normalizeWebCandidateSpec(input, cwd = process.cwd()) {
+  return normalizePackageSpec(input, '@utoo/web', cwd);
+}
+
+export function applyCandidateManifest(pkg, candidate, packShared = null) {
+  if (!pkg.dependencies?.['@utoo/web']) {
+    throw new Error('Expected @utoo/web dependency in package.json');
+  }
+  const next = {
+    ...pkg,
+    dependencies: {
+      ...pkg.dependencies,
+      '@utoo/web': candidate.spec,
+    },
+  };
+  if (packShared) {
+    next.pnpm = {
+      ...pkg.pnpm,
+      overrides: {
+        ...pkg.pnpm?.overrides,
+        '@utoo/pack-shared': packShared.spec,
+      },
+    };
+  }
+  return next;
 }
 
 export function cleanBuildEnv(baseEnv = process.env, { production = false } = {}) {
@@ -146,22 +174,23 @@ export async function checkoutRepl({
   }
 }
 
-export async function prepareCheckout({ checkoutDir, candidate }) {
+export async function prepareCheckout({ checkoutDir, candidate, packShared = null }) {
   const manifestPath = path.join(checkoutDir, 'package.json');
   const pkg = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  if (!pkg.dependencies?.['@utoo/web']) {
-    throw new Error(`Expected @utoo/web dependency in ${manifestPath}`);
-  }
-  pkg.dependencies['@utoo/web'] = candidate.spec;
-  fs.writeFileSync(manifestPath, `${JSON.stringify(pkg, null, 2)}\n`);
+  const updated = applyCandidateManifest(pkg, candidate, packShared);
+  fs.writeFileSync(manifestPath, `${JSON.stringify(updated, null, 2)}\n`);
 
   const installedWebDir = path.join(checkoutDir, 'node_modules/@utoo/web');
   if (candidate.kind === 'tarball') {
     fs.rmSync(installedWebDir, { recursive: true, force: true });
   }
+  const installedPackSharedDir = path.join(checkoutDir, 'node_modules/@utoo/pack-shared');
+  if (packShared?.kind === 'tarball') {
+    fs.rmSync(installedPackSharedDir, { recursive: true, force: true });
+  }
 
   const installArgs = [...REPL_PNPM, 'install', '--no-frozen-lockfile'];
-  if (candidate.kind === 'tarball') {
+  if (candidate.kind === 'tarball' || packShared?.kind === 'tarball') {
     installArgs.push('--force');
   }
   await runCommand(installArgs, { cwd: checkoutDir, env: cleanBuildEnv() });
@@ -175,6 +204,10 @@ export async function prepareCheckout({ checkoutDir, candidate }) {
   const tarballDigest = candidate.tarballPath
     ? inspectFileDigest(candidate.tarballPath)
     : null;
+  const packSharedVersion =
+    packShared && fs.existsSync(path.join(installedPackSharedDir, 'package.json'))
+      ? JSON.parse(fs.readFileSync(path.join(installedPackSharedDir, 'package.json'), 'utf8')).version
+      : null;
 
   return {
     checkoutDir,
@@ -185,6 +218,16 @@ export async function prepareCheckout({ checkoutDir, candidate }) {
     wasmBytes: wasmDigest?.bytes ?? null,
     wasmSha256: wasmDigest?.sha256 ?? null,
     tarballBytes: tarballDigest?.bytes ?? null,
+    ...(packShared
+      ? {
+          packShared: {
+            label: packShared.label,
+            kind: packShared.kind,
+            spec: packShared.spec,
+            version: packSharedVersion,
+          },
+        }
+      : {}),
   };
 }
 
