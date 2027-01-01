@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { normalizeWebCandidateSpec } from './candidate.mjs';
+import { normalizePackageSpec, normalizeWebCandidateSpec } from './candidate.mjs';
 import { renderHtml, renderMarkdown, reportProgress } from './report.mjs';
 import { runBenchmark } from './runner.mjs';
 import {
@@ -51,6 +51,7 @@ export function parseBenchArgs(argv) {
       case '--install-mode': options.installMode = value; break;
       case '--baseline': options.baseline = value; break;
       case '--candidate': options.candidate = value; break;
+      case '--pack-shared': options.packShared = value; break;
       case '--rounds': options.rounds = Number(value); break;
       case '--storage': options.storage = value; break;
       case '--network': options.network = value; break;
@@ -113,6 +114,9 @@ export function validateBenchOptions(rawOptions, cwd = process.cwd()) {
     suites,
     installModes,
     candidate: normalizeWebCandidateSpec(rawOptions.candidate, cwd),
+    candidatePackShared: rawOptions.packShared
+      ? normalizePackageSpec(rawOptions.packShared, '@utoo/pack-shared', cwd)
+      : null,
     baseline: rawOptions.baseline
       ? normalizeWebCandidateSpec(rawOptions.baseline, cwd)
       : null,
@@ -167,6 +171,7 @@ export async function runBenchCli(rawOptions, cwd = process.cwd()) {
           outDir: options.outDir,
           baseline: options.baseline,
           candidate: options.candidate,
+          candidatePackShared: options.candidatePackShared,
         },
         null,
         2,

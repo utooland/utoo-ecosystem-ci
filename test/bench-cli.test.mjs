@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { applyCandidateManifest } from '../src/bench/candidate.mjs';
 import { parseBenchArgs, runBenchCli, validateBenchOptions } from '../src/bench/cli.mjs';
 import { planModeExecution } from '../src/bench/runner.mjs';
 import { resolveInstallModes, resolveScenarios } from '../src/bench/scenarios.mjs';
@@ -72,6 +73,47 @@ test('supports dry-run with registry baseline and local tarball candidate', asyn
   assert.equal(plan.baseline.spec, '1.5.18-beta.3');
   assert.equal(plan.candidate.kind, 'tarball');
   assert.equal(plan.candidate.spec, `file:${tarball}`);
+  assert.equal(plan.candidatePackShared, null);
+});
+
+test('supports --pack-shared tarball override in dry-run and manifest patching', async (context) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'utoo-bench-shared-'));
+  context.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const webTarball = path.join(dir, 'utoo-web.tgz');
+  const sharedTarball = path.join(dir, 'pack-shared.tgz');
+  fs.writeFileSync(webTarball, 'fake-web');
+  fs.writeFileSync(sharedTarball, 'fake-shared');
+
+  const log = context.mock.method(console, 'log', () => {});
+  await runBenchCli(
+    parseBenchArgs([
+      '--candidate',
+      webTarball,
+      '--pack-shared',
+      sharedTarball,
+      '--dry-run',
+    ]),
+  );
+  const plan = JSON.parse(log.mock.calls[0].arguments[0]);
+  assert.equal(plan.candidatePackShared.kind, 'tarball');
+  assert.equal(plan.candidatePackShared.spec, `file:${sharedTarball}`);
+
+  const baseManifest = {
+    name: 'nextjs',
+    dependencies: { '@utoo/web': '1.5.8' },
+    pnpm: { overrides: { foo: '1.0.0' } },
+  };
+  const patched = applyCandidateManifest(
+    baseManifest,
+    plan.candidate,
+    plan.candidatePackShared,
+  );
+  assert.equal(patched.dependencies['@utoo/web'], `file:${webTarball}`);
+  assert.deepEqual(patched.pnpm.overrides, {
+    foo: '1.0.0',
+    '@utoo/pack-shared': `file:${sharedTarball}`,
+  });
+  assert.equal(baseManifest.dependencies['@utoo/web'], '1.5.8');
 });
 
 test('validates required and invalid arguments', () => {
